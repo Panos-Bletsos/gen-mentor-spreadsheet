@@ -19,3 +19,16 @@ pids/
 .DS_Store
 
 .notes/
+
+# Installed Claude skills
+.claude/skills/
+skills-lock.json
+
+# Local noise
+logs/
+.idea/
+.playwright-mcp/
+
+# Thesis docs, notes, presentation, supervisor meetings
+# (everything lives under thesis/)
+thesis/
