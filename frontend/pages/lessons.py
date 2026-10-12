@@ -66,9 +66,10 @@ for n, lesson in enumerate(curriculum, 1):
         c1.markdown(f"**L{n}: {lesson['topic']}**")
         c2.write(cond)
         c3.write(status)
-        label = "Open again" if is_done else "Start"
-        if c4.button(label, key=f"open_{lesson['id']}", disabled=not unlocked):
+        # A done lesson cannot be opened again (re-opening a Doing lesson would regenerate its exercise).
+        label = "Done" if is_done else "Start"
+        if c4.button(label, key=f"open_{lesson['id']}", disabled=is_done or not unlocked):
             _open_lesson(n, lesson, cond)
 
 if done.get("L10"):
-    st.success("All lessons done. The final test unlocks now.")
+    st.success("You have finished the course. Please tell the researcher.")

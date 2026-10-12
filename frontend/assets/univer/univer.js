@@ -1,4 +1,10 @@
 var univerAPI;
+var SHEET_STORE = "gm_sheet";  // {key: "<exercise id>:<hints used>", snap} (Q-09)
+// Paste, fill-down and Delete write cells through set-range-values mutations, not the command.
+var BULK_EDIT = /^sheet\.command\.(paste[\w-]*|auto-fill|clear-selection-content)$/;
+var BULK_MAX = 500;
+var _lastCmd = "";
+var CMD_SKIP = /^doc\.|\.(mutation|operation)\./;  // editor (doc.*) commands run inside fill-down; undo must still reset _lastCmd
 
 (function () {
     var createUniver = UniverPresets.createUniver;
@@ -15,7 +21,7 @@ var univerAPI;
     });
 
     univerAPI = result.univerAPI;
-    univerAPI.createWorkbook(window.__WORKBOOK_DATA__ || { name: "GenMentor Sheet" });
+    univerAPI.createWorkbook(_savedSheet() || window.__WORKBOOK_DATA__ || { name: "GenMentor Sheet" });
 
     // --- Selection / focus tracking ---
     setupSelectionTracking();
@@ -25,7 +31,32 @@ var univerAPI;
 
     // --- Tutor highlights (re-applied on every iframe mount) ---
     applyHighlights(window.__HIGHLIGHTS__);
+
+    // --- Saved sheet (Q-09): a reload shows every edit ---
+    setupSheetSave();
 })();
+
+/** The workbook this browser saved for the current exercise and hint count, else null. */
+function _savedSheet() {
+    var key = window.__SHEET_KEY__;
+    if (!key) return null;
+    try { var s = JSON.parse(localStorage.getItem(SHEET_STORE) || "null");
+          return s && s.key === key ? s.snap : null; } catch (e) { return null; }
+}
+
+/** Save the workbook after every sheet change, so a reload shows every edit (Q-09). */
+function setupSheetSave() {
+    var key = window.__SHEET_KEY__;
+    if (!key) return;
+    function save() {
+        try { localStorage.setItem(SHEET_STORE, JSON.stringify({ key: key, snap: univerAPI.getActiveWorkbook().save() })); }
+        catch (e) { console.warn("sheet save:", e); }
+    }
+    univerAPI.onCommandExecuted(function (cmd) {
+        if (cmd && /^sheet\.(command|mutation)\./.test(cmd.id)) save();
+    });
+    window.addEventListener("pagehide", save);
+}
 
 var EDIT_KEY = "gm_edit_queue";
 
@@ -44,10 +75,59 @@ function takeEdits() {
     return q;
 }
 
+/** Log the content cells of the first set-range-values mutation of a bulk edit command; returns true once handled. */
+function _logBulk(p) {
+    var cells = [], data = p.cellValue || {};
+    Object.keys(data).some(function (r) {
+        return Object.keys(data[r] || {}).some(function (c) {
+            var cell = data[r][c];
+            if (cell && typeof cell === "object" && ("v" in cell || "f" in cell || "si" in cell || "p" in cell))
+                cells.push([parseInt(r, 10), parseInt(c, 10)]);
+            return cells.length > BULK_MAX;
+        });
+    });
+    if (!cells.length) return false;
+    if (cells.length > BULK_MAX) return true;   // too big to log; still ends this command's logging
+    setTimeout(function () {
+        try {
+            var wb = univerAPI.getActiveWorkbook();
+            var ws = (p.subUnitId && wb.getSheetBySheetId) ? wb.getSheetBySheetId(p.subUnitId) : null;
+            ws = ws || wb.getActiveSheet();
+            var r0 = Infinity, c0 = Infinity, r1 = -1, c1 = -1;
+            cells.forEach(function (x) {
+                r0 = Math.min(r0, x[0]); c0 = Math.min(c0, x[1]);
+                r1 = Math.max(r1, x[0]); c1 = Math.max(c1, x[1]);
+            });
+            var range = ws.getRange(r0, c0, r1 - r0 + 1, c1 - c0 + 1);
+            var fs = range.getFormulas(), vs = range.getValues();
+            var sheetName = ws.getSheetName ? ws.getSheetName() : null;
+            var now = Date.now();
+            cells.forEach(function (x) {
+                var f = fs[x[0] - r0] && fs[x[0] - r0][x[1] - c0];
+                var v = vs[x[0] - r0] ? vs[x[0] - r0][x[1] - c0] : undefined;
+                _pushEdit({ t_ms: now, lesson: window.__LESSON_ID__ || null,
+                            exercise: window.__EXERCISE_ID__ || null, sheet: sheetName,
+                            cell: columnIndexToLetter(x[1]) + (x[0] + 1),
+                            f: f || null, v: (v === "" || v === undefined) ? null : v });
+            });
+        } catch (e) { console.warn("bulk edit log:", e); }
+    }, 0);
+    return true;
+}
+
 function setupEditLog() {
     try {
+        if (univerAPI.onBeforeCommandExecute) univerAPI.onBeforeCommandExecute(function (cmd) {
+            if (cmd && cmd.id && !CMD_SKIP.test(cmd.id)) _lastCmd = cmd.id;
+        });
         univerAPI.onCommandExecuted(function (cmd) {
             try {
+                if (cmd && cmd.id === "sheet.mutation.set-range-values" && BULK_EDIT.test(_lastCmd)) {
+                    // One log per command: fill-down's later write/si passes and the formula engine's
+                    // result mutation (K2 = SUM(F2:F4)) must not log again. Values are read one tick later.
+                    if (_logBulk(cmd.params || {})) _lastCmd = "";
+                    return;
+                }
                 if (!cmd || cmd.id !== "sheet.command.set-range-values") return;
                 var p = cmd.params || {};
                 var wb = univerAPI.getActiveWorkbook();

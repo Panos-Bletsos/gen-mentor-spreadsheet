@@ -5,7 +5,9 @@ values computed by the backend at generation time. A cell is right when it holds
 that uses a cell reference or a function call, its value matches, and it refers to every cell
 of each range in the step's expected formula (D-15). Status `no_formula` = no formula, or a
 formula with no cell reference and no function call. Status `wrong_range` = right value, but
-the formula skips cells of an expected range (e.g. `=MIN(C2,C7)` for `=MIN(C2:C7)`). The
+the formula skips cells of an expected range (e.g. `=MIN(C2,C7)` for `=MIN(C2:C7)`). Status
+`wrong_function` = right value and ranges, but the formula leaves out a function the expected
+formula uses (e.g. `=COUNTA(C2:C9)` for `=COUNT(C2:C9)`); extra functions are allowed. The
 current step is the first step that is neither solved nor answered (D-07).
 """
 
@@ -81,6 +83,17 @@ def covers_expected_ranges(student: str, expected: str, sheet: str) -> bool:
         elif not all(hit(s, c, c, r) for c in range(c1, c2 + 1) for r in range(r1, r2 + 1)):
             return False
     return True
+
+
+def function_names(f: str) -> set[str]:
+    """Upper-cased names of the functions called in the formula (string literals ignored)."""
+    body = _STR.sub('""', f or "")
+    return {m.group(0).rstrip("( \t").upper() for m in _FUNC.finditer(body)}
+
+
+def uses_expected_functions(student: str, expected: str) -> bool:
+    """Every function in the expected formula is in the student's formula (extra functions allowed)."""
+    return function_names(expected) <= function_names(student)
 
 
 def expected_formulas(steps: list[dict]) -> dict[str, dict[str, str]]:
@@ -167,6 +180,7 @@ def check_cells(raw_snapshot: dict, expected: dict[str, dict[str, Any]],
             has_formula = bool(cell.get("si")) or str(cell.get("f") or "").startswith("=")
             v = cell.get("v")
             text = str(cell.get("f") or "")
+            want = (exp_f.get(sheet) or exp_f.get("", {})).get(a1, "")
             if not has_formula:
                 sheet_res[a1] = "empty" if v in (None, "") else "no_formula"
             elif text and not formula_uses_cells(text):
@@ -174,9 +188,10 @@ def check_cells(raw_snapshot: dict, expected: dict[str, dict[str, Any]],
                 sheet_res[a1] = "no_formula"
             elif not values_match(v, exp):
                 sheet_res[a1] = "wrong_value"
-            elif text and not covers_expected_ranges(
-                    text, (exp_f.get(sheet) or exp_f.get("", {})).get(a1, ""), sheet):
+            elif text and not covers_expected_ranges(text, want, sheet):
                 sheet_res[a1] = "wrong_range"
+            elif text and not uses_expected_functions(text, want):
+                sheet_res[a1] = "wrong_function"
             else:
                 sheet_res[a1] = "correct"
     return results

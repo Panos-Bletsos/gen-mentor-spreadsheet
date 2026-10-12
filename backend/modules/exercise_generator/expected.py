@@ -60,7 +60,8 @@ def template_for_sheet(plan: dict, sheet_name: str) -> str:
     """'D{row}=B{row}*C{row}; ...' for the column-target steps on a sheet (feeds _check_solvability).
 
     Skips cross-sheet formulas and formulas with text literals: the old gate cannot resolve
-    other sheets and rejects text results. compute_expected checks those properly.
+    other sheets, and its template format (split on ';', refs scanned by regex) cannot carry
+    quoted text safely. compute_expected checks those properly.
     """
     first = (plan.get("sheets") or [{}])[0].get("name")
     columns = _sheet_plan(plan, sheet_name).get("columns", [])

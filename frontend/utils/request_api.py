@@ -49,10 +49,13 @@ def make_post_request(api_name, data, mock_data_path=None, timeout=2000):
         if response.status_code == 200:
             return response.json()
         else:
-            st.write("Failed to fetch data. Status code:", response.status_code)
+            print(f"[request_api] {api_name} failed: status {response.status_code}", flush=True)
+            st.write("Could not reach the server. Please try again.")
             return None
     except Exception as e:
-        st.write("Failed to fetch data. Error:", e)
+        # Details go to the console only; participants must not see tracebacks or local paths.
+        print(f"[request_api] {api_name} failed: {e!r}", flush=True)
+        st.write("Could not reach the server. Please try again.")
         return {}
 
 def configure_provider(backend_url, provider, api_key, base_url=None):

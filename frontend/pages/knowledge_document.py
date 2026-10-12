@@ -78,16 +78,6 @@ def render_learning_content():
                 st.rerun()
 
             st.divider()
-            if st.button("Regenerate", icon=":material/refresh:"):
-                st.session_state["document_caches"].pop(session_uid)
-                try:
-                    save_persistent_state()
-                except Exception:
-                    pass
-                goal['learner_profile']['behavioral_patterns']['additional_notes'] += f"I have regenerated Session {selected_sid} content.\n"
-                st.rerun()
-
-            st.divider()
             render_motivataional_triggers()
 
 
@@ -116,17 +106,6 @@ def render_session_details(goal):
             st.session_state["current_page"][session_uid] = 0
             save_persistent_state()
             st.switch_page("pages/lessons.py")
-
-    with col3:
-        if st.button("Regenerate", icon=":material/refresh:", key="regenerate-content-top"):
-            st.session_state["document_caches"].pop(session_uid)
-            try:
-                save_persistent_state()
-            except Exception:
-                pass
-            goal['learner_profile']['behavioral_patterns']['additional_notes'] += f"I have regenerated Session {selected_sid} content.\n"
-            st.session_state["current_page"][session_uid] = 0
-            st.rerun()
 
     with col4:
         if st.session_state.get("if_updating_learner_profile"):

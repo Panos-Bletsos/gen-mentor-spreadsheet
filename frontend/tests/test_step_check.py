@@ -10,6 +10,7 @@ from utils.step_check import (  # noqa: E402
     lesson_done,
     newly_solved,
     snapshot_cells,
+    step_correct,
     values_match,
 )
 
@@ -203,3 +204,39 @@ def test_check_cells_si_only_keeps_value_check():
 def test_expected_formulas_fills_row():
     steps = [{"sheet": "Sales", "cells": ["D2", "D3"], "formula": "=SUM(B{row}:C{row})"}]
     assert expected_formulas(steps) == {"Sales": {"D2": "=SUM(B2:C2)", "D3": "=SUM(B3:C3)"}}
+
+
+# --- D-15 function check: the formula must use every function of the expected formula ---
+
+from utils.step_check import uses_expected_functions  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "student,expected,ok",
+    [
+        ("=COUNTA(C2:C9)", "=COUNT(C2:C9)", False),
+        ("=count(c2:c9)", "=COUNT(C2:C9)", True),
+        ("=ROUND(COUNT(C2:C9),0)", "=COUNT(C2:C9)", True),
+        ('=COUNTA(C2:C9)&"COUNT("', "=COUNT(C2:C9)", False),
+        ("=COUNTA(C2:C9)", "", True),
+        ("=INDEX($H$2:$H$10,MATCH(A2,$F$2:$F$10,0))", "=VLOOKUP(A2,$F$2:$H$10,3,FALSE)", False),
+    ],
+)
+def test_uses_expected_functions(student, expected, ok):
+    assert uses_expected_functions(student, expected) is ok
+
+
+COUNT_STEP = [{"sheet": "Sales", "cells": ["D2"], "formula": "=COUNT(C2:C9)"}]
+
+
+def test_check_cells_wrong_function():
+    exp = {"Sales": {"D2": 8}}
+    wrong = check_cells(_one_cell_snap({"f": "=COUNTA(C2:C9)", "v": 8}), exp, COUNT_STEP)
+    right = check_cells(_one_cell_snap({"f": "=COUNT(C2:C9)", "v": 8}), exp, COUNT_STEP)
+    assert wrong["Sales"]["D2"] == "wrong_function"
+    assert right["Sales"]["D2"] == "correct"
+    assert not step_correct(COUNT_STEP[0], wrong)
+    assert step_correct(COUNT_STEP[0], right)
+    assert check_message(COUNT_STEP, wrong) == (False, "0 of 1 steps done. Step 1 is not right yet.")
+    si_only = check_cells(_one_cell_snap({"si": "x", "v": 8}), exp, COUNT_STEP)
+    assert si_only["Sales"]["D2"] == "correct"

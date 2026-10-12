@@ -121,3 +121,46 @@ def test_result_is_json_serialisable():
     assert errors == []
     assert expected["Sales"]["H3"] is False
     json.dumps({"plan": out_plan, "expected": expected})
+
+
+def _ticket_sheet_and_plan(steps):
+    cells = {"A1": "Ticket Code", "B1": "City", "C1": "Dept"}
+    for r, code in zip((2, 3, 4), ("BOS-IT-1045-P2", "NYC-HR-2201-P1", "LAX-OP-3307-P3")):
+        cells[f"A{r}"] = code
+    plan = {
+        "sheets": [{
+            "name": "Tickets",
+            "columns": ["Ticket Code", "City", "Dept"],
+            "prefilled": ["Ticket Code"],
+            "student_fills": ["City", "Dept"],
+            "constants": [],
+        }],
+        "steps": steps,
+    }
+    return {"name": "Tickets", "cells": cells}, plan
+
+
+def test_solvability_gate_accepts_text_results():
+    from modules.exercise_generator.agents.exercise_planner import _check_solvability
+
+    sheet, plan = _ticket_sheet_and_plan([
+        {"goal": "g", "sheet": "Tickets", "target": "City", "formula": "=LEFT(A{row},3)"},
+        {"goal": "g", "sheet": "Tickets", "target": "Dept", "formula": "=MID(A{row},5,2)"},
+    ])
+    tpl = template_for_sheet(plan, "Tickets")
+    assert tpl == "B{row}=LEFT(A{row},3); C{row}=MID(A{row},5,2)"
+    sheet_dict = {**plan["sheets"][0], "expected_formula_template": tpl}
+    ok, msg = _check_solvability(sheet_dict, sheet)
+    assert ok, msg
+
+
+def test_solvability_gate_rejects_formula_errors():
+    from modules.exercise_generator.agents.exercise_planner import _check_solvability
+
+    sheet, plan = _ticket_sheet_and_plan([
+        {"goal": "g", "sheet": "Tickets", "target": "City", "formula": "=A{row}*2"},
+    ])
+    sheet_dict = {**plan["sheets"][0], "expected_formula_template": template_for_sheet(plan, "Tickets")}
+    ok, msg = _check_solvability(sheet_dict, sheet)
+    assert not ok
+    assert "#VALUE!" in msg

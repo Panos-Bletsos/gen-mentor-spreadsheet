@@ -1,3 +1,4 @@
+import json
 import logging
 import time
 from typing import Any, Dict, List, Optional, Sequence
@@ -103,10 +104,17 @@ class BaseAgent:
         start = time.time()
         try:
             input_prompt = self._build_prompt(input_dict, task_prompt=task_prompt)
-            raw_output = self._agent.invoke(input_prompt)
-            output = preprocess_response(
-                raw_output, only_text=True, exclude_think=self.exclude_think, json_output=self.jsonalize_output
-            )
+            for attempt in range(3):  # 1 try + 2 retries on bad JSON
+                raw_output = self._agent.invoke(input_prompt)
+                try:
+                    output = preprocess_response(
+                        raw_output, only_text=True, exclude_think=self.exclude_think, json_output=self.jsonalize_output
+                    )
+                    break
+                except json.JSONDecodeError:
+                    if not self.jsonalize_output or attempt == 2:
+                        raise
+                    logger.warning("AGENT    %s.invoke bad JSON, retry %d of 2", agent_name, attempt + 1)
             duration = time.time() - start
             logger.info("AGENT    %s.invoke completed (%.1fs)", agent_name, duration)
             return output

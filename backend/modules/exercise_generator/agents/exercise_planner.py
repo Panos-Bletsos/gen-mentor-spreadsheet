@@ -99,11 +99,13 @@ def _col_index_to_letter(index: int) -> str:
 
 def _check_solvability(sheet_plan_dict: dict, sheet_data_dict: dict) -> tuple[bool, str]:
     """
-    Check that expected_formula_template resolves to finite numerics for all student rows.
+    Check that expected_formula_template gives a valid result (finite number or text, no
+    Excel error) for all student rows.
 
     Returns (passed: bool, error_message: str).
     """
     import formulas  # type: ignore[import]
+    from formulas.tokens.operand import XlError  # type: ignore[import]
 
     template = sheet_plan_dict.get("expected_formula_template", "")
     if not template:
@@ -197,9 +199,11 @@ def _check_solvability(sheet_plan_dict: dict, sheet_data_dict: dict) -> tuple[bo
             except Exception as e:
                 return (False, f"Evaluation: formula '{formula_str}' in cell '{target_cell}' (row {row}) raised exception: {e!r}")
 
-            # Check for non-finite numeric result
-            if isinstance(value, str) or not (isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)):
-                return (False, f"Evaluation: formula '{formula_str}' in cell '{target_cell}' (row {row}) returned non-numeric result: {value!r}")
+            # Accept text or finite numbers; reject Excel errors (XlError is a str subclass)
+            is_text = isinstance(value, str) and not isinstance(value, XlError)
+            is_num = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+            if not (is_text or is_num):
+                return (False, f"Evaluation: formula '{formula_str}' in cell '{target_cell}' (row {row}) returned an error or invalid result: {value!r}")
 
     return (True, "")
 
@@ -459,7 +463,7 @@ def start_exercise_with_llm(
                             replan_reason = error_msg
                             break
                         else:
-                            retry_reason = f"SOLVABILITY FAILURE: {error_msg}. Regenerate the data so all formula references resolve to finite numbers."
+                            retry_reason = f"SOLVABILITY FAILURE: {error_msg}. Regenerate the data so every step formula gives a valid result (no errors) on every row."
                             continue
 
                     # All checks passed

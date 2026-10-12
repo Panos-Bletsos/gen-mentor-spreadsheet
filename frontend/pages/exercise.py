@@ -245,14 +245,9 @@ def _execute_pending_action(pending, plan, result):
             exercise_context=exercise_context,
             exercise_id=exercise_id,
         )
-        if reply:
-            st.session_state["exercise_messages"].append({"role": "assistant", "content": reply.get("response") or ""})
-            log_event("chat_message", where="exercise", role="assistant", text=reply.get("response") or "")
-        else:
-            st.session_state["exercise_messages"].append({
-                "role": "assistant",
-                "content": "I'm having trouble connecting. Please try again.",
-            })
+        text = (reply.get("response") or "") if reply else "I'm having trouble connecting. Please try again."
+        st.session_state["exercise_messages"].append({"role": "assistant", "content": text})
+        log_event("chat_message", where="exercise", role="assistant", text=text)
 
     elif action_type == "finish":
         # Build a transient instruction message — sent to the backend but never
@@ -333,8 +328,7 @@ def render_loading():
         st.rerun()
     else:
         st.error("Could not generate exercise. Please try again.")
-        if st.button("Try again"):
-            st.rerun()  # phase stays "loading", so this regenerates
+        st.button("Try again")  # the click's rerun is the retry (phase stays "loading"); no st.rerun(), or it generates twice
         # The toolbar's "Back to lessons" leaves the phase at "loading", so reopening retries.
 
 
@@ -371,7 +365,8 @@ def render_exercising():
     left_col, right_col = st.columns([1.5, 1], gap="large")
 
     with left_col:
-        title = plan.get("scenario", "Exercise")[:80]
+        scenario = plan.get("scenario") or "Exercise"
+        title = scenario if len(scenario) <= 80 else scenario[:81].rsplit(" ", 1)[0][:80].rstrip(" ,;:.-") + "…"
         st.header(title)
 
         sheets = spreadsheet_data.get("sheets", [])
@@ -389,12 +384,16 @@ def render_exercising():
             sheet_version = st.session_state.get("_sheet_data_version", 0)
             univer_html += f"<!-- sheet_v{sheet_version} -->"
             # Stamp each cell edit with its lesson and exercise, so edits drained later keep them.
+            # Ids go in before univer.js runs: the saved sheet is looked up at load (Q-09).
+            # The key changes on every hint, the only time the Python copy of the sheet is rewritten.
             lesson_id = (st.session_state.get("current_lesson") or {}).get("id")
             ex_id = st.session_state.get("exercise_id")
+            sheet_key = f"{ex_id}:{len(st.session_state.get('hinted_steps') or [])}" if ex_id else None
             univer_html = univer_html.replace(
-                "</body>",
-                f"<script>window.__LESSON_ID__ = {json.dumps(lesson_id)};"
-                f"window.__EXERCISE_ID__ = {json.dumps(ex_id)};</script></body>", 1)
+                "<body>",
+                f"<body><script>window.__LESSON_ID__ = {json.dumps(lesson_id)};"
+                f"window.__EXERCISE_ID__ = {json.dumps(ex_id)};"
+                f"window.__SHEET_KEY__ = {json.dumps(sheet_key)};</script>", 1)
             components.html(univer_html, height=600, scrolling=False)
         else:
             st.warning("No spreadsheet data available.")

@@ -25,7 +25,7 @@ def ask_autor_chatbot():
         response = chat_with_tutor(
             st.session_state["tutor_messages"][-20:], 
             learner_profile,
-            st.session_state["llm_type"])
+            st.session_state["llm_type"]) or "I'm having trouble connecting. Please try again."
         messages.chat_message("assistant").write(response)
         st.session_state["tutor_messages"].append({"role": "assistant", "content": response})
         log_event("chat_message", where="floating", role="assistant", text=response)
