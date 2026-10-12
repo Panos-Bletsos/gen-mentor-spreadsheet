@@ -1,0 +1,22 @@
+[
+  {"id": "L1", "topic": "SUM, AVERAGE, MAX, MIN", "band": "Foundational",
+   "scope_note": "DRAFT: The student can: use SUM, AVERAGE, MAX and MIN on one column or range; pick the right one for a given question. Not included: conditional versions (SUMIF etc., L7)."},
+  {"id": "L2", "topic": "COUNT, COUNTA, COUNTBLANK", "band": "Foundational",
+   "scope_note": "The student can: use COUNT to count cells with numbers in one column; use COUNTA to count non-empty cells in one column; use COUNTBLANK to count empty cells in one column; pick the right one of the three for a given question. Not included: counting across several columns, counting with a condition (COUNTIF, L7)."},
+  {"id": "L3", "topic": "LEFT, RIGHT, MID", "band": "Foundational",
+   "scope_note": "DRAFT: The student can: take the first, last or middle characters of a text cell with LEFT, RIGHT and MID using a fixed number of characters. Not included: finding positions with FIND/SEARCH, LEN."},
+  {"id": "L4", "topic": "CONCAT, TEXTJOIN", "band": "Foundational",
+   "scope_note": "DRAFT: The student can: join text from several cells with CONCAT; join a range with a separator using TEXTJOIN, including skipping empty cells. Not included: the & operator beyond simple use, text formatting with TEXT."},
+  {"id": "L5", "topic": "IF()", "band": "Intermediate",
+   "scope_note": "DRAFT: The student can: write an IF with one comparison that returns a text or a number for true and false. Not included: nested IF, IFS, AND/OR."},
+  {"id": "L6", "topic": "Relative, absolute and mixed references", "band": "Intermediate",
+   "scope_note": "DRAFT: The student can: tell what happens to A1, $A$1, $A1 and A$1 when a formula is filled down or right; use $ to keep a reference fixed (for example a rate in one cell). Not included: named ranges, references to other files."},
+  {"id": "L7", "topic": "SUMIF, COUNTIF, AVERAGEIF", "band": "Intermediate",
+   "scope_note": "DRAFT: The student can: sum, count or average the cells that meet one condition (equal to a text, or a number comparison like \">100\"). Not included: several conditions (SUMIFS/COUNTIFS, L9), wildcards."},
+  {"id": "L8", "topic": "VLOOKUP", "band": "Intermediate",
+   "scope_note": "DRAFT: The student can: look up a value in the first column of a table and return a value from another column with VLOOKUP and exact match (FALSE). Not included: approximate match, HLOOKUP, XLOOKUP, INDEX/MATCH (L10)."},
+  {"id": "L9", "topic": "SUMIFS, COUNTIFS", "band": "Advanced",
+   "scope_note": "DRAFT: The student can: sum or count the cells that meet two or more conditions on different columns with SUMIFS and COUNTIFS. Not included: AVERAGEIFS, MAXIFS, MINIFS, wildcards."},
+  {"id": "L10", "topic": "INDEX + MATCH", "band": "Advanced",
+   "scope_note": "DRAFT: The student can: find the position of a value with MATCH (exact match); return the value at that position with INDEX; combine them to look up to the left. Not included: two-way lookups, XLOOKUP."}
+]

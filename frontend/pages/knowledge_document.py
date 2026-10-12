@@ -9,7 +9,10 @@ import urllib.parse as urlparse
 from components.time_tracking import track_session_learning_start_time
 from utils.request_api import draft_knowledge_points, explore_knowledge_points, generate_document_quizzes, integrate_learning_document, update_learner_profile
 from utils.format import prepare_markdown_document
-from utils.state import get_current_session_uid, save_persistent_state
+from utils.state import get_current_session_uid, mark_lesson_done, save_persistent_state
+from utils.event_log import collect_quiz_answers, log_event
+from components.chatbot import render_chatbot
+from components.quiz_form import render_short_answers_and_submit
 from config import use_mock_data, use_search
 from assets.js.doc_reading import doc_reading_auto_scroll_js
 
@@ -54,20 +57,19 @@ def render_learning_content():
         if st.session_state['if_render_qizzes']:
             quiz_data = learning_content["quizzes"]
             render_questions(quiz_data)
-            st.divider()
             selected_sid = st.session_state["selected_session_id"]
             complete_button_status = True if goal["learning_path"][st.session_state["selected_session_id"]]["if_learned"] else False
-            if st.button("Regenerate", icon=":material/refresh:"):
-                st.session_state["document_caches"].pop(session_uid)
-                try:
-                    save_persistent_state()
-                except Exception:
-                    pass
-                goal['learner_profile']['behavioral_patterns']['additional_notes'] += f"I have regenerated Session {selected_sid} content.\n"
-                st.rerun()
-            if st.button("Complete Session", 
-                        key="complete-session", type="primary", icon=":material/task_alt:", 
-                        use_container_width=True, disabled=complete_button_status or st.session_state["if_updating_learner_profile"]):
+            n_before = (len(quiz_data['single_choice_questions']) + len(quiz_data['multiple_choice_questions'])
+                        + len(quiz_data['true_false_questions']))
+            # Text lesson done = "Submit quiz" clicked (G-18). Short answers share a form with the
+            # button so a typed answer is sent with the first click (plan 13).
+            submitted = render_short_answers_and_submit(
+                quiz_data, n_before,
+                disabled=complete_button_status or st.session_state["if_updating_learner_profile"])
+            if submitted:
+                # Log on the click run, while the quiz widget values are in session state.
+                for a in collect_quiz_answers(quiz_data, st.session_state):
+                    log_event("quiz_answered", **a)
                 st.session_state["if_updating_learner_profile"] = True
                 try:
                     save_persistent_state()
@@ -76,7 +78,16 @@ def render_learning_content():
                 st.rerun()
 
             st.divider()
-            render_content_feedback_form(goal)
+            if st.button("Regenerate", icon=":material/refresh:"):
+                st.session_state["document_caches"].pop(session_uid)
+                try:
+                    save_persistent_state()
+                except Exception:
+                    pass
+                goal['learner_profile']['behavioral_patterns']['additional_notes'] += f"I have regenerated Session {selected_sid} content.\n"
+                st.rerun()
+
+            st.divider()
             render_motivataional_triggers()
 
 
@@ -102,14 +113,9 @@ def render_session_details(goal):
     col1, col2, col3, col4 = st.columns([1, 2, 1, 1])
     with col1:
         if st.button("Back", icon=":material/arrow_back:", key="back-learning-center"):
-            st.session_state["selected_page"] = "Learning Path"
             st.session_state["current_page"][session_uid] = 0
-
-            st.switch_page("pages/learning_path.py")
-            try:
-                save_persistent_state()
-            except Exception:
-                pass
+            save_persistent_state()
+            st.switch_page("pages/lessons.py")
 
     with col3:
         if st.button("Regenerate", icon=":material/refresh:", key="regenerate-content-top"):
@@ -123,44 +129,14 @@ def render_session_details(goal):
             st.rerun()
 
     with col4:
-        complete_button_status = True if session_info["if_learned"] else False
-
-        if st.button("Complete Session", 
-                     key="complete-session-bottom", type="primary", icon=":material/task_alt:", 
-                    #  on_click=update_learner_profile_with_feedback, kwargs={"feedback_data": "", "goal": goal, "session_information": session_info},
-                     use_container_width=True, disabled=complete_button_status or st.session_state["if_updating_learner_profile"]):
-            st.session_state["if_updating_learner_profile"] = True
-            st.session_state["current_page"][session_uid] = 0
-            try:
-                save_persistent_state()
-            except Exception:
-                pass
-            st.rerun()
-
         if st.session_state.get("if_updating_learner_profile"):
-            update_result = update_learner_profile_with_feedback(goal, "", session_info)
+            # No learner-profile update during the study (plan 4); the stub profile stays the same.
             st.session_state["if_updating_learner_profile"] = False
-            try:
-                save_persistent_state()
-            except Exception:
-                pass
-            if not update_result:
-                st.toast("Failed to update learner profile. Please try again.")
-                st.rerun()
-            else:
-                st.toast("🎉 Session completed successfully!")
-                goal["learning_path"][selected_sid]["if_learned"] = True
-                st.session_state["selected_page"] = "Learning Path"
-                try:
-                    save_persistent_state()
-                except Exception:
-                    pass
-                if get_current_session_uid() in st.session_state["session_learning_times"]:
-                    curr_time = time.time()
-                    st.session_state["session_learning_times"][get_current_session_uid()]["end_time"] = curr_time
-                    
-                save_persistent_state()
-                st.switch_page("pages/learning_path.py")
+            goal["learning_path"][selected_sid]["if_learned"] = True
+            if get_current_session_uid() in st.session_state["session_learning_times"]:
+                st.session_state["session_learning_times"][get_current_session_uid()]["end_time"] = time.time()
+            mark_lesson_done(st.session_state["current_lesson"]["id"])  # writes the lesson_done line
+            st.switch_page("pages/lessons.py")
 
     st.write(f"# {session_info['id']}")
     st.write(f"# {session_info['title']}")
@@ -441,17 +417,6 @@ def render_questions(quiz_data):
             with st.expander("Explanation", expanded=False):
                 st.write(q['explanation'])
 
-    for i, q in enumerate(quiz_data['short_answer_questions']):
-        st.write(f"**{len(quiz_data['single_choice_questions']) + len(quiz_data['multiple_choice_questions']) + len(quiz_data['true_false_questions']) + i + 1}. {q['question']}**")
-        user_answer = st.text_input("Your Answer", key=f"short_{i}", label_visibility="hidden")
-        if user_answer:
-            if user_answer.strip().lower() == q['expected_answer'].strip().lower():
-                st.success("Correct!")
-            else:
-                st.error("Incorrect.")
-            with st.expander("Explanation", expanded=False):
-                st.write(q['explanation'])
-
 def render_content_feedback_form(goal):
     st.header("🌟 Value Your Feedback!") 
     with st.form("feedback_form"):
@@ -507,4 +472,9 @@ def load_knowledge_point_content(file_path):
         st.error("Knowledge document not found. Please make sure `knowledge_document.md` is in the correct directory.")
         return None
 
+_lesson = st.session_state.get("current_lesson")
+if not _lesson or _lesson.get("condition") != "Text":
+    st.switch_page("pages/lessons.py")
+
+render_chatbot()
 render_learning_content()

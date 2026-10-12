@@ -1,7 +1,7 @@
 import json
 import httpx
 import streamlit as st
-from config import backend_endpoint, use_mock_data, use_search, DEFAULT_LLM_TYPE
+from config import backend_endpoint, use_mock_data, use_search
 
 API_NAMES = {
     "chat_with_tutor": "chat-with-tutor",
@@ -28,14 +28,16 @@ API_NAMES = {
 
 
 def parse_llm_settings(llm_type=None):
-    resolved = llm_type or st.session_state.get("llm_type") or DEFAULT_LLM_TYPE
+    resolved = llm_type or st.session_state.get("llm_type")
+    if not resolved or resolved == "None":
+        return None, None
     if "/" in resolved:
         parts = resolved.split("/", 1)
         return parts[0].lower(), parts[1]
     return "openai", resolved
 
 
-def make_post_request(api_name, data, mock_data_path=None, timeout=500):
+def make_post_request(api_name, data, mock_data_path=None, timeout=2000):
     """Send a POST request to the backend API, or return mock data if enabled."""
     if use_mock_data and mock_data_path:
         return json.load(open(mock_data_path))
@@ -295,7 +297,7 @@ def start_exercise(topic, learner_profile="", brainstorming_history=None, extra_
         "model_provider": model_provider,
         "model_name": model_name,
     }
-    return make_post_request(API_NAMES["start_exercise"], data, timeout=300)
+    return make_post_request(API_NAMES["start_exercise"], data, timeout=600)
 
 
 def derive_knowledge_points(learner_profile, learning_path, learning_session):

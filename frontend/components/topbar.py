@@ -1,6 +1,5 @@
 import streamlit as st
 import config
-from config import DEFAULT_LLM_TYPE
 from utils.state import save_persistent_state
 import requests
 import re
@@ -70,6 +69,7 @@ def render_topbar():
             available_models,
             index=index,
             label_visibility="collapsed",
+            disabled=True,
         )
         if len(available_models) > 0 and llm_label != st.session_state.get("llm_type"):
             st.session_state["llm_type"] = llm_label
@@ -166,7 +166,8 @@ def settings():
     model_name_input = st.text_input(
         "Model name",
         placeholder="e.g. gpt-4.1-nano, claude-sonnet-4-20250514",
-        value=st.session_state.get("llm_type", DEFAULT_LLM_TYPE).split("/", 1)[-1],
+        value=st.session_state.get("llm_type", "").split("/", 1)[-1],
+        disabled=True,
     )
 
     if st.button("Save Provider", type="secondary"):
@@ -178,7 +179,7 @@ def settings():
                 base_url=base_url_input or None,
             )
             if success:
-                new_llm_type = f"{selected_provider}/{model_name_input}" if model_name_input else f"{selected_provider}/{DEFAULT_LLM_TYPE.split('/')[-1]}"
+                new_llm_type = f"{selected_provider}/{model_name_input}" if model_name_input else st.session_state.get("llm_type", selected_provider)
                 st.session_state["llm_type"] = new_llm_type
                 if new_llm_type not in st.session_state.get("available_models", []):
                     st.session_state["available_models"] = [new_llm_type]

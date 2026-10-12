@@ -2,6 +2,7 @@ import streamlit as st
 from streamlit_float import *
 from utils.request_api import chat_with_tutor
 from utils.state import index_goal_by_id
+from utils.event_log import log_event
 
 
 @st.dialog("🤖 Ask Tutor")
@@ -20,12 +21,14 @@ def ask_autor_chatbot():
     if prompt := st.chat_input("Ask me anything"):
         messages.chat_message("user").write(prompt)
         st.session_state["tutor_messages"].append({"role": "user", "content": prompt})
+        log_event("chat_message", where="floating", role="user", text=prompt)
         response = chat_with_tutor(
             st.session_state["tutor_messages"][-20:], 
             learner_profile,
             st.session_state["llm_type"])
         messages.chat_message("assistant").write(response)
         st.session_state["tutor_messages"].append({"role": "assistant", "content": response})
+        log_event("chat_message", where="floating", role="assistant", text=response)
         # messages.chat_message("assistant").write(f"Echo: {prompt}")
 
 def click_chatbot_func():

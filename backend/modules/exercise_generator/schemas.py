@@ -31,6 +31,11 @@ class SheetPlan(BaseModel):
 class ExerciseStep(BaseModel):
     goal: str
     hint: str = ""
+    sheet: str = ""        # sheet name; "" = first sheet
+    target: str = ""       # a student_fills column name (all data rows) OR one A1 cell like "H5"
+    formula: str = ""      # expected formula, "{row}" for column targets, e.g. "=B{row}*C{row}"
+    explanation: str = ""  # one or two plain sentences on why the formula works
+    cells: list[str] = []  # filled by the backend (expected.compute_expected), e.g. ["D2", ..., "D31"]
 
 
 class ExercisePlan(BaseModel):

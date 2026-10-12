@@ -1,12 +1,17 @@
+import copy
 import json
-import re
 import streamlit as st
 import streamlit.components.v1 as components
 from assets.js.univer_sheets import get_univer_sheets_html
 from streamlit_js_eval import streamlit_js_eval
 from utils.sheet_data_parser import build_univer_multi_sheet_workbook, extract_cell_values, rebuild_sheets_from_snapshot, a1_to_rowcol
-from utils.request_api import start_exercise, chat_with_tutor_exercise, update_learner_profile
-from utils.state import initialize_session_state, save_persistent_state
+from utils.request_api import start_exercise, chat_with_tutor_exercise
+from utils.state import STEP_STATE_RESET, initialize_session_state, mark_lesson_done, save_persistent_state
+from utils.step_check import check_cells, check_message, current_step, lesson_done, newly_solved, step_correct
+from utils.tutor_help import (
+    answer_text, can_answer, can_hint, exercise_start_args, hint_text, step_formula, step_highlight,
+)
+from utils.event_log import edits_to_events, log_event, step_map
 
 initialize_session_state()
 
@@ -14,14 +19,6 @@ st.markdown(
     "<style>" + open("./assets/css/main.css").read() + "</style>",
     unsafe_allow_html=True,
 )
-
-
-def _find_tool_call(tool_calls, tool_name):
-    """Find a tool call by name in the tool_calls list. Returns args dict or None."""
-    for tc in (tool_calls or []):
-        if tc.get("name") == tool_name:
-            return tc.get("args", {})
-    return None
 
 
 def _capture_sheet_snapshot(nonce):
@@ -52,7 +49,10 @@ def _capture_sheet_snapshot(nonce):
                     if (typeof win.getActiveCellPosition === 'function') {
                         selection = win.getActiveCellPosition();
                     }
-                    if (snapshot) return JSON.stringify({snapshot: snapshot, selection: selection});
+                    // Drain the cell-edit queue (univer.js); drain id lets Python write each batch once.
+                    var edits = (typeof win.takeEdits === 'function') ? win.takeEdits() : [];
+                    if (snapshot) return JSON.stringify({snapshot: snapshot, selection: selection,
+                                                         edits: edits, drain: Date.now() + '-' + Math.random()});
                 }
             } catch(e) {}
         }
@@ -70,6 +70,12 @@ def _capture_sheet_snapshot(nonce):
             if isinstance(parsed, dict) and "snapshot" in parsed:
                 snapshot = parsed.get("snapshot")
                 selection = parsed.get("selection")
+                # Same component value comes back on every rerun; write each drained batch once.
+                drain = parsed.get("drain")
+                if drain and st.session_state.get("_edits_drain_id") != drain:
+                    st.session_state["_edits_drain_id"] = drain
+                    for e in edits_to_events(parsed.get("edits") or []):
+                        log_event("cell_edit", **e)
             else:
                 snapshot = parsed
                 selection = None
@@ -114,118 +120,73 @@ def _capture_sheet_snapshot(nonce):
     return {}, False
 
 
-def _parse_a1_notation(cell_ref):
-    """Parse A1-notation cell reference (e.g. 'C2') to 0-based (row, col) indices.
+def _run_step_check(raw_snapshot, result, plan):
+    """Mark every expected cell and move current_step_index to the first open step.
 
-    Returns (row, col) tuple, or (None, None) if the string cannot be parsed.
+    The single spot where a step goes from not solved to solved.
     """
-    m = re.match(r"^([A-Za-z]+)(\d+)$", cell_ref.strip().upper())
-    if not m:
-        return None, None
-    col_letters = m.group(1)
-    row_num = int(m.group(2))
-    col = 0
-    for ch in col_letters:
-        col = col * 26 + (ord(ch) - ord("A") + 1)
-    col -= 1          # 0-based
-    row = row_num - 1 # 0-based
-    return row, col
+    steps = plan.get("steps", [])
+    prev = st.session_state.get("cell_results", {})
+    new = check_cells(raw_snapshot, result.get("expected_values", {}), steps)
+    st.session_state["cell_results"] = new
+    st.session_state["current_step_index"] = current_step(steps, new, st.session_state["answered_steps"])
+    for i in newly_solved(prev, new, steps):
+        log_event("step_solved", step=i, hinted=i in st.session_state["hinted_steps"])
+    lesson = st.session_state.get("current_lesson")
+    if lesson and not st.session_state["lessons_done"].get(lesson["id"]) \
+            and lesson_done(steps, new, st.session_state["answered_steps"]):
+        mark_lesson_done(lesson["id"])  # writes the lesson_done line
+    save_persistent_state()  # a reload must not log step_solved again
 
 
-def _get_cell_checkpoint(raw_snapshot, sheet_name, cell_ref):
-    """Read a raw Univer cell object {v, f, t} from a snapshot for a given A1 cell.
-
-    Returns the cell dict (may be None if the cell is empty).
-    """
-    if not raw_snapshot:
-        return None
-    row, col = _parse_a1_notation(cell_ref)
-    if row is None:
-        return None
-    snapshot_sheets = raw_snapshot.get("sheets", {})
-    sheet_order = raw_snapshot.get("sheetOrder", list(snapshot_sheets.keys()))
-    for sheet_id in sheet_order:
-        sheet_info = snapshot_sheets.get(sheet_id, {})
-        if sheet_info.get("name") == sheet_name or not sheet_name:
-            return sheet_info.get("cellData", {}).get(str(row), {}).get(str(col))
-    return None
-
-
-def _bake_demo_into_sheets(cell_ref, formula, sheet_name):
-    """Write the demo formula into the durable A1 cell-map at the given cell.
-
-    Mutates exercise_plan.spreadsheet_data.sheets[*].cells in session state in-place.
-    """
-    exercise_plan = st.session_state.get("exercise_plan", {})
-    sheets = exercise_plan.get("spreadsheet_data", {}).get("sheets", [])
-    cell_ref_upper = cell_ref.strip().upper()
-    if not cell_ref_upper:
+def _render_step_list(plan):
+    """Done steps ticked, the current step in bold, later steps greyed out."""
+    steps = plan.get("steps", [])
+    if not steps:
         return
-    for sheet in sheets:
-        if sheet.get("name") == sheet_name:
-            sheet.setdefault("cells", {})[cell_ref_upper] = formula
-            break
+    results = st.session_state.get("cell_results", {})
+    answered = st.session_state.get("answered_steps", [])
+    cur = st.session_state.get("current_step_index", 0)
+    lines = []
+    for i, step in enumerate(steps):
+        goal = step.get("goal", "")
+        if step_correct(step, results):
+            lines.append(f"✓ {i + 1}. {goal}")
+        elif i in answered:
+            lines.append(f"✓ {i + 1}. {goal} (answer shown)")
+        elif i == cur:
+            lines.append(f"→ **{i + 1}. {goal}**")
+        else:
+            lines.append(f":gray[{i + 1}. {goal}]")
+    st.markdown("  \n".join(lines))
 
 
-def _revert_demo():
-    """Revert the Level-4 demo edit: restore the checkpoint cell value in the durable model.
-
-    Clears active_demo and active_highlights, resets hint_level, and bumps _sheet_data_version
-    so the iframe reloads with the restored cell.
-    """
-    demo = st.session_state.get("active_demo")
-    if not demo:
+def _render_step_help(plan, pending, nonce):
+    """Current step + "Get a hint" / "Show answer" (D-08, D-09). Static text, no LLM call."""
+    steps = plan.get("steps", [])
+    i = st.session_state.get("current_step_index", 0)
+    if i >= len(steps):
         return
-
-    exercise_plan = st.session_state.get("exercise_plan", {})
-    sheets = exercise_plan.get("spreadsheet_data", {}).get("sheets", [])
-
-    cell_ref = demo.get("cell", "").strip().upper()
-    sheet_name = demo.get("sheet", "")
-    checkpoint = demo.get("checkpoint")
-
-    if cell_ref:
-        for sheet in sheets:
-            if sheet.get("name") == sheet_name:
-                cells = sheet.setdefault("cells", {})
-                if checkpoint and isinstance(checkpoint, dict):
-                    restore_val = checkpoint.get("f") if checkpoint.get("f") is not None else checkpoint.get("v")
-                else:
-                    restore_val = None
-                if restore_val is not None:
-                    cells[cell_ref] = restore_val
-                else:
-                    cells.pop(cell_ref, None)  # remove the demo cell
-                break
-
-    st.session_state["active_demo"] = None
-    st.session_state["active_highlights"] = None
-    st.session_state["hint_level"] = 1
-    st.session_state["_sheet_data_version"] = st.session_state.get("_sheet_data_version", 0) + 1
-
-
-def _mark_lesson_learned():
-    """Mark the originating learning-path session as completed, if applicable.
-
-    Only runs when the exercise was launched from a specific learning-path lesson
-    (exercise_origin_session_id is set). Brainstorming-started exercises skip this.
-    """
-    origin_session_id = st.session_state.get("exercise_origin_session_id")
-    if origin_session_id is None:
-        return
-    goals = st.session_state.get("goals", [])
-    selected_goal_id = st.session_state.get("selected_goal_id", 0)
-    if not goals or selected_goal_id >= len(goals):
-        return
-    learning_path = goals[selected_goal_id].get("learning_path", [])
-    for session in learning_path:
-        if session.get("id") == origin_session_id:
-            session["if_learned"] = True
-            break
-    try:
+    step = steps[i]
+    hinted = st.session_state["hinted_steps"]
+    answered = st.session_state["answered_steps"]
+    st.markdown(f"**Step {i + 1} of {len(steps)}:** {step.get('goal', '')}")
+    hint_col, answer_col = st.columns(2)
+    if hint_col.button("Get a hint", key=f"hint_{i}", disabled=not can_hint(hinted, i) or pending is not None):
+        st.session_state["_check_feedback"] = None
+        st.session_state["_pending_tutor_action"] = {"type": "hint", "step": i}
+        st.session_state["_snapshot_nonce"] = nonce + 1
+        st.session_state["_snapshot_wait_count"] = 0
+        st.rerun()
+    if answer_col.button("Show answer", key=f"answer_{i}", disabled=not can_answer(hinted, answered, i) or pending is not None):
+        st.session_state["_check_feedback"] = None
+        log_event("answer_requested", step=i)
+        answered.append(i)
+        st.session_state["exercise_messages"].append({"role": "assistant", "content": answer_text(step, i)})
+        st.session_state["current_step_index"] = current_step(steps, st.session_state.get("cell_results", {}), answered)
+        st.session_state["_snapshot_nonce"] = nonce + 1  # flushes edits made before the click (task 5)
         save_persistent_state()
-    except Exception:
-        pass
+        st.rerun()
 
 
 def _execute_pending_action(pending, plan, result):
@@ -236,17 +197,47 @@ def _execute_pending_action(pending, plan, result):
     """
     action_type = pending.get("type")
     fresh_snapshot = st.session_state.get("_last_sheet_snapshot", {})
+    steps = plan.get("steps", [])
+    cur = st.session_state.get("current_step_index", 0)
+    step = steps[cur] if cur < len(steps) else None
     exercise_context = {
         "plan": plan,
         "sheet_snapshot": fresh_snapshot,
         "selection": st.session_state.get("_last_selection"),
-        "hint_level": st.session_state.get("hint_level", 1),
+        "current_step": {"goal": step.get("goal"), "cells": step.get("cells")} if step else None,
+        "forbidden_formula": step_formula(step) if step else "",
     }
     learner_profile = st.session_state.get("learner_profile", "")
 
     exercise_id = st.session_state.get("exercise_id")
 
-    if action_type == "chat":
+    if action_type == "check":
+        # Shown on the next render: a toast fired right before st.rerun() gets lost.
+        # cell_results was updated by _run_step_check earlier in this render.
+        all_done, text = check_message(steps, st.session_state.get("cell_results", {}), st.session_state["answered_steps"])
+        st.session_state["_toast"] = text
+        st.session_state["_check_feedback"] = ("success" if all_done else "warning", text)
+
+    elif action_type == "hint":
+        i = pending["step"]
+        hint_step = steps[i]
+        # Keep the student's edits: rebuild the durable sheets from the live snapshot
+        # before the iframe reloads with the highlight.
+        raw_snapshot = fresh_snapshot.get("raw_snapshot") if isinstance(fresh_snapshot, dict) else None
+        if raw_snapshot:
+            rebuilt = rebuild_sheets_from_snapshot(raw_snapshot)
+            if rebuilt:
+                st.session_state["exercise_plan"]["spreadsheet_data"] = {"sheets": rebuilt}
+        st.session_state["exercise_messages"].append({"role": "assistant", "content": hint_text(hint_step, i)})
+        highlight = step_highlight(hint_step)
+        st.session_state["active_highlights"] = highlight
+        st.session_state["_sheet_data_version"] = st.session_state.get("_sheet_data_version", 0) + 1
+        if i not in st.session_state["hinted_steps"]:
+            st.session_state["hinted_steps"].append(i)
+        log_event("hint_requested", step=i, ranges=[{"sheet": g["sheet"], "ranges": g["ranges"]} for g in highlight])
+        save_persistent_state()
+
+    elif action_type == "chat":
         reply = chat_with_tutor_exercise(
             st.session_state["exercise_messages"],
             learner_profile,
@@ -255,79 +246,8 @@ def _execute_pending_action(pending, plan, result):
             exercise_id=exercise_id,
         )
         if reply:
-            display_text = reply.get("response", "")
-            tool_calls = reply.get("tool_calls", [])
-            sheet_update = _find_tool_call(tool_calls, "SheetUpdate")
-            highlight_call = _find_tool_call(tool_calls, "HighlightCells")
-            demo_call = _find_tool_call(tool_calls, "DemoEdit")
-
-            # When the model emits only a tool call it often returns empty prose.
-            # Fall back to the human-readable field embedded in the tool args.
-            if not display_text:
-                if highlight_call:
-                    display_text = highlight_call.get("note", "")
-                elif demo_call:
-                    display_text = demo_call.get("explanation", "")
-            if not display_text:
-                display_text = "I've highlighted some cells for you — take a look."
-
-            st.session_state["exercise_messages"].append({"role": "assistant", "content": display_text})
-
-            raw_snapshot = fresh_snapshot.get("raw_snapshot") if isinstance(fresh_snapshot, dict) else None
-
-            if sheet_update:
-                # Full workbook replace (existing behaviour)
-                st.session_state["exercise_plan"]["spreadsheet_data"] = sheet_update
-                st.session_state["_sheet_data_version"] = (
-                    st.session_state.get("_sheet_data_version", 0) + 1
-                )
-
-            elif highlight_call:
-                # Level 1–3 hint: apply a visual highlight overlay
-                sheet_name = highlight_call.get("sheet", "")
-                ranges = highlight_call.get("ranges", [])
-                level = int(highlight_call.get("level", 1))
-                st.session_state["active_highlights"] = [
-                    {"sheet": sheet_name, "ranges": ranges, "color": "#fff3cd"}
-                ]
-                st.session_state["hint_level"] = max(st.session_state.get("hint_level", 1), level)
-                # Rebuild durable sheets from the live snapshot so student edits survive the reload
-                if raw_snapshot:
-                    rebuilt = rebuild_sheets_from_snapshot(raw_snapshot)
-                    if rebuilt:
-                        st.session_state["exercise_plan"]["spreadsheet_data"] = {"sheets": rebuilt}
-                st.session_state["_sheet_data_version"] = (
-                    st.session_state.get("_sheet_data_version", 0) + 1
-                )
-
-            elif demo_call:
-                # Level 4 hint: demonstrate a formula in one cell, then let the student revert it
-                sheet_name = demo_call.get("sheet", "")
-                cell_ref = demo_call.get("cell", "")
-                formula = demo_call.get("formula", "")
-                # Snapshot the cell's current state so we can restore it on revert
-                checkpoint = _get_cell_checkpoint(raw_snapshot, sheet_name, cell_ref) if raw_snapshot else None
-                st.session_state["active_demo"] = {
-                    "sheet": sheet_name,
-                    "cell": cell_ref,
-                    "formula": formula,
-                    "checkpoint": checkpoint,
-                }
-                # Rebuild durable sheets from live snapshot so student edits survive
-                if raw_snapshot:
-                    rebuilt = rebuild_sheets_from_snapshot(raw_snapshot)
-                    if rebuilt:
-                        st.session_state["exercise_plan"]["spreadsheet_data"] = {"sheets": rebuilt}
-                # Bake the demo formula into the durable model so the iframe shows it
-                _bake_demo_into_sheets(cell_ref, formula, sheet_name)
-                # Green highlight on the demo cell so the student knows where to look
-                if cell_ref:
-                    st.session_state["active_highlights"] = [
-                        {"sheet": sheet_name, "ranges": [cell_ref], "color": "#bbf7d0"}
-                    ]
-                st.session_state["_sheet_data_version"] = (
-                    st.session_state.get("_sheet_data_version", 0) + 1
-                )
+            st.session_state["exercise_messages"].append({"role": "assistant", "content": reply.get("response") or ""})
+            log_event("chat_message", where="exercise", role="assistant", text=reply.get("response") or "")
         else:
             st.session_state["exercise_messages"].append({
                 "role": "assistant",
@@ -361,139 +281,21 @@ def _execute_pending_action(pending, plan, result):
                 st.session_state["exercise_messages"].append(
                     {"role": "assistant", "content": feedback}
                 )
-
-        # Mark the originating lesson as learned (no-op for brainstorming exercises)
-        _mark_lesson_learned()
-
-        # Update learner profile — pass the conversation directly; no brittle
-        # "extract JSON from LLM" round-trip.
-        try:
-            session_info = {
-                "type": "exercise",
-                "topic": str(st.session_state.get("exercise_topic", "")),
-                "scenario": plan.get("scenario", ""),
-            }
-            update_learner_profile(
-                learner_profile,
-                str(st.session_state.get("exercise_messages", [])),
-                session_information=str(session_info),
-            )
-        except Exception:
-            pass
-
-
-def _reset_exercise():
-    st.session_state["exercise_phase"] = None
-    st.session_state["exercise_topic"] = None
-    st.session_state["exercise_messages"] = []
-    st.session_state["exercise_plan"] = None
-    st.session_state["exercise_id"] = None
-    st.session_state["_snapshot_nonce"] = 0
-    st.session_state["_last_snapshot_nonce"] = -1
-    st.session_state["_last_sheet_snapshot"] = {}
-    st.session_state["_pending_tutor_action"] = None
-    st.session_state["_snapshot_wait_count"] = 0
-    # Hint-ladder overlay state
-    st.session_state["active_highlights"] = None
-    st.session_state["active_demo"] = None
-    st.session_state["hint_level"] = 1
-    st.session_state["current_step_index"] = 0
-    st.session_state["_last_selection"] = None
+                log_event("chat_message", where="exercise_finish", role="assistant", text=feedback)
 
 
 def get_exercise_phase():
     phase = st.session_state.get("exercise_phase")
     if phase:
         return phase
-    params = st.query_params
-    topic = params.get("topic")
-    if topic:
-        st.session_state["exercise_topic"] = topic
-        return "loading"
-    return "brainstorming"
+    return "loading"
 
 
 def render_toolbar():
-    if st.button("Start New Exercise", key="start_new_exercise"):
-        _reset_exercise()
-        st.rerun()
-
-
-# ---------------------------------------------------------------------------
-# Phase: Brainstorming
-# ---------------------------------------------------------------------------
-
-def render_brainstorming():
-    left_col, right_col = st.columns([1.5, 1], gap="large")
-
-    with left_col:
-        st.header("Practice Mode")
-        st.info("Chat with the AI tutor to decide what you'd like to practice. The spreadsheet will load once we've picked an exercise.")
-
-    with right_col:
-        st.subheader("AI Tutor")
-
-        if not st.session_state["exercise_messages"]:
-            st.session_state["exercise_messages"].append({
-                "role": "assistant",
-                "content": "Hi! What would you like to practice today? You can tell me a specific skill or your a goal you'd like to achieve.",
-            })
-
-        chat_container = st.container()
-        with chat_container:
-            for msg in st.session_state["exercise_messages"]:
-                st.chat_message(msg["role"]).write(msg["content"])
-
-        st.empty()
-        if prompt := st.chat_input("Tell me what you want to practice..."):
-            st.session_state["exercise_messages"].append({"role": "user", "content": prompt})
-
-            with st.spinner("Thinking..."):
-                reply = chat_with_tutor_exercise(
-                    st.session_state["exercise_messages"],
-                    st.session_state.get("learner_profile", ""),
-                    mode="brainstorming",
-                )
-
-            if reply:
-                display_text = reply.get("response", "")
-                exercise_topic = _find_tool_call(reply.get("tool_calls", []), "BrainstormingDone")
-                st.session_state["exercise_messages"].append({"role": "assistant", "content": display_text})
-
-                if exercise_topic:
-                    st.session_state["exercise_topic"] = exercise_topic
-                    st.session_state["exercise_phase"] = "loading"
-                    st.rerun()
-            else:
-                st.session_state["exercise_messages"].append({
-                    "role": "assistant",
-                    "content": "I'm having trouble connecting right now. Could you try again?",
-                })
-
-            st.rerun()
-
-        student_msg_count = sum(1 for m in st.session_state["exercise_messages"] if m["role"] == "user")
-        if student_msg_count >= 6:
-            if st.button("Ready to start the exercise"):
-                st.session_state["exercise_messages"].append({
-                    "role": "user",
-                    "content": "Let's start the exercise based on what we discussed.",
-                })
-                with st.spinner("Finalizing exercise topic..."):
-                    reply = chat_with_tutor_exercise(
-                        st.session_state["exercise_messages"],
-                        st.session_state.get("learner_profile", ""),
-                        mode="brainstorming",
-                    )
-                if reply:
-                    display_text = reply.get("response", "")
-                    exercise_topic = _find_tool_call(reply.get("tool_calls", []), "BrainstormingDone")
-                    st.session_state["exercise_messages"].append({"role": "assistant", "content": display_text})
-                    if exercise_topic:
-                        st.session_state["exercise_topic"] = exercise_topic
-                        st.session_state["exercise_phase"] = "loading"
-                        st.rerun()
-                st.rerun()
+    # One exercise per lesson (D-07); going back keeps it so the lesson can be resumed.
+    if st.button("Back to lessons", key="back_to_lessons"):
+        save_persistent_state()
+        st.switch_page("pages/lessons.py")
 
 
 # ---------------------------------------------------------------------------
@@ -503,30 +305,37 @@ def render_brainstorming():
 def render_loading():
     st.header("Generating your exercise...")
     with st.spinner("The AI is creating a personalized exercise for you. This may take 20-40 seconds..."):
-        topic = st.session_state.get("exercise_topic") or "general spreadsheet practice"
+        lesson = st.session_state["current_lesson"]
+        topic, extra_context = exercise_start_args(lesson)
+        st.session_state["exercise_topic"] = topic
         result = start_exercise(
             topic=topic,
             learner_profile=st.session_state.get("learner_profile", ""),
-            brainstorming_history=st.session_state.get("exercise_messages", []),
-            extra_context=st.session_state.get("exercise_extra_context", ""),
-            skill_gaps=st.session_state.get("exercise_skill_gaps", []),
+            brainstorming_history=[],
+            extra_context=extra_context,
+            skill_gaps=[],
         )
 
     if result and "exercise_plan" in result:
         st.session_state["exercise_plan"] = result
         st.session_state["exercise_id"] = result.get("exercise_id")
+        st.session_state.update(copy.deepcopy(STEP_STATE_RESET))  # new exercise: no old hints/ticks
         st.session_state["_sheet_data_version"] = 0
         st.session_state["exercise_messages"].append({
             "role": "assistant",
             "content": result["tutor_message"],
         })
         st.session_state["exercise_phase"] = "exercising"
+        # Step map, once per generated exercise (RQ2 context, RQ3 steps started).
+        steps = step_map(result)
+        log_event("exercise_ready", n_steps=len(steps), steps=steps)
+        save_persistent_state()
         st.rerun()
     else:
         st.error("Could not generate exercise. Please try again.")
-        if st.button("Go back to brainstorming"):
-            st.session_state["exercise_phase"] = "brainstorming"
-            st.rerun()
+        if st.button("Try again"):
+            st.rerun()  # phase stays "loading", so this regenerates
+        # The toolbar's "Back to lessons" leaves the phase at "loading", so reopening retries.
 
 
 # ---------------------------------------------------------------------------
@@ -542,6 +351,9 @@ def render_exercising():
     # Must be called on EVERY render so the streamlit_js_eval component stays mounted.
     # When the nonce is new, the browser re-runs the JS; the value arrives one render
     # later. Until then (is_live=False) we keep the last known good snapshot.
+    if st.session_state.get("_toast"):
+        st.toast(st.session_state.pop("_toast"))
+
     nonce = st.session_state.get("_snapshot_nonce", 0)
     snapshot, is_live = _capture_sheet_snapshot(nonce)
 
@@ -550,6 +362,7 @@ def render_exercising():
         st.session_state["_last_sheet_snapshot"] = snapshot
         st.session_state["_last_snapshot_nonce"] = nonce
         st.session_state["_snapshot_wait_count"] = 0
+        _run_step_check(snapshot.get("raw_snapshot", {}), result, plan)
     elif snapshot and not st.session_state.get("_last_sheet_snapshot"):
         # Fallback only used when we have no prior snapshot at all.
         st.session_state["_last_sheet_snapshot"] = snapshot
@@ -575,12 +388,23 @@ def render_exercising():
             # Add a nonce to force iframe reload when sheet_data_version changes
             sheet_version = st.session_state.get("_sheet_data_version", 0)
             univer_html += f"<!-- sheet_v{sheet_version} -->"
+            # Stamp each cell edit with its lesson and exercise, so edits drained later keep them.
+            lesson_id = (st.session_state.get("current_lesson") or {}).get("id")
+            ex_id = st.session_state.get("exercise_id")
+            univer_html = univer_html.replace(
+                "</body>",
+                f"<script>window.__LESSON_ID__ = {json.dumps(lesson_id)};"
+                f"window.__EXERCISE_ID__ = {json.dumps(ex_id)};</script></body>", 1)
             components.html(univer_html, height=600, scrolling=False)
         else:
             st.warning("No spreadsheet data available.")
 
     with right_col:
         st.subheader("AI Tutor")
+        _render_step_list(plan)
+        fb = st.session_state.get("_check_feedback")
+        if fb:
+            (st.success if fb[0] == "success" else st.warning)(fb[1])
 
         chat_container = st.container(height=500)
         with chat_container:
@@ -588,6 +412,7 @@ def render_exercising():
                 st.chat_message(msg["role"]).write(msg["content"])
 
         pending = st.session_state.get("_pending_tutor_action")
+        _render_step_help(plan, pending, nonce)
 
         if pending is not None:
             # A user action is queued. Check whether a fresh snapshot for the current
@@ -611,7 +436,9 @@ def render_exercising():
                 st.info("Capturing spreadsheet state...")
         else:
             if prompt := st.chat_input("Ask about this exercise..."):
+                st.session_state["_check_feedback"] = None
                 st.session_state["exercise_messages"].append({"role": "user", "content": prompt})
+                log_event("chat_message", where="exercise", role="user", text=prompt)
                 # Queue the action and bump the nonce so a fresh snapshot is captured
                 # before the tutor call goes out.
                 st.session_state["_pending_tutor_action"] = {"type": "chat", "prompt": prompt}
@@ -619,25 +446,17 @@ def render_exercising():
                 st.session_state["_snapshot_wait_count"] = 0
                 st.rerun()
 
-        # "Now you try" button — shown when the tutor has a Level-4 demo active.
-        # Clicking it reverts the demo cell to the student's pre-demo state so
-        # they can type the formula themselves.
-        active_demo = st.session_state.get("active_demo")
-        if active_demo and pending is None:
-            demo_cell = active_demo.get("cell", "")
-            demo_formula = active_demo.get("formula", "")
-            st.info(
-                f"💡 The tutor showed `{demo_formula}` in **{demo_cell}**. "
-                "Your turn — click below to clear the demo and type it yourself."
-            )
-            if st.button("↩ Now you try", type="secondary"):
-                _revert_demo()
-                st.rerun()
-
         # Finish exercise — stays live and idempotent so the student can re-finish
         # after further edits. Feedback appears as a normal assistant message.
         st.divider()
-        if st.button("Finish Exercise", type="primary", disabled=(pending is not None)):
+        check_col, finish_col = st.columns(2)
+        if check_col.button("Check my work", disabled=(pending is not None)):
+            st.session_state["_pending_tutor_action"] = {"type": "check"}
+            st.session_state["_snapshot_nonce"] = nonce + 1
+            st.session_state["_snapshot_wait_count"] = 0
+            st.rerun()
+        if finish_col.button("Finish Exercise", type="primary", disabled=(pending is not None)):
+            st.session_state["_check_feedback"] = None
             st.session_state["_pending_tutor_action"] = {"type": "finish"}
             st.session_state["_snapshot_nonce"] = nonce + 1
             st.session_state["_snapshot_wait_count"] = 0
@@ -649,6 +468,9 @@ def render_exercising():
 # ---------------------------------------------------------------------------
 
 def render_exercise():
+    lesson = st.session_state.get("current_lesson")
+    if not lesson or lesson.get("condition") != "Doing":
+        st.switch_page("pages/lessons.py")
     save_persistent_state()
     render_toolbar()
     phase = get_exercise_phase()
@@ -656,8 +478,6 @@ def render_exercise():
         render_loading()
     elif phase == "exercising":
         render_exercising()
-    else:
-        render_brainstorming()
 
 
 render_exercise()

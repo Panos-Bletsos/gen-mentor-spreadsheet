@@ -1,7 +1,7 @@
+import copy
 import streamlit as st
 from collections import defaultdict
 import config
-from config import DEFAULT_LLM_TYPE
 import json
 from pathlib import Path
 
@@ -38,7 +38,22 @@ PERSIST_KEYS = [
     "exercise_origin_session_id",
     "exercise_extra_context",
     "exercise_skill_gaps",
+    "lessons_done",
+    "current_lesson",
+    "_lessons_started",
+    "current_step_index",
+    "cell_results",
+    "answered_steps",
+    "hinted_steps",
+    "active_highlights",
 ]
+
+# Per-exercise step state (D-07..D-09). Persisted, so a reload keeps hints, answers and ticks;
+# reset whenever a new exercise starts (lessons._open_lesson, exercise.render_loading).
+STEP_STATE_RESET = {
+    "current_step_index": 0, "cell_results": {}, "answered_steps": [], "hinted_steps": [],
+    "active_highlights": None,
+}
 
 
 def _get_data_store_path():
@@ -97,7 +112,7 @@ def initialize_session_state():
         st.session_state["backend_endpoint"] = config.backend_endpoint
 
     if "available_models" not in st.session_state:
-        st.session_state["available_models"] = [DEFAULT_LLM_TYPE]
+        st.session_state["available_models"] = []
 
     if "llm_type" not in st.session_state:
         if len(st.session_state["available_models"]) > 0:
@@ -139,15 +154,13 @@ def initialize_session_state():
     if "exercise_skill_gaps" not in st.session_state:
         st.session_state["exercise_skill_gaps"] = []
 
-    # Tutor hint-ladder overlay state (transient — not in PERSIST_KEYS, clears on session end)
-    if "active_highlights" not in st.session_state:
-        st.session_state["active_highlights"] = None
-    if "active_demo" not in st.session_state:
-        st.session_state["active_demo"] = None
-    if "hint_level" not in st.session_state:
-        st.session_state["hint_level"] = 1
-    if "current_step_index" not in st.session_state:
-        st.session_state["current_step_index"] = 0
+    st.session_state.setdefault("lessons_done", {})
+    st.session_state.setdefault("current_lesson", None)
+
+    # Step state: persisted (PERSIST_KEYS), defaults only when nothing was saved.
+    for k, v in STEP_STATE_RESET.items():
+        if k not in st.session_state:
+            st.session_state[k] = copy.deepcopy(v)
     if "_last_selection" not in st.session_state:
         st.session_state["_last_selection"] = None
 
@@ -202,6 +215,17 @@ def initialize_session_state():
         for k, v in defaults.items():
             if k not in st.session_state["to_add_goal"]:
                 st.session_state["to_add_goal"][k] = v
+
+def mark_lesson_done(lesson_id: str) -> None:
+    """Mark a lesson done and write its lesson_done line. Idempotent: logs once per lesson."""
+    from utils.event_log import log_event
+    done = st.session_state.setdefault("lessons_done", {})
+    if done.get(lesson_id):
+        return
+    done[lesson_id] = True
+    log_event("lesson_done", lesson=lesson_id)
+    save_persistent_state()
+
 
 def get_new_goal_uid():
     return max(goal["id"] for goal in st.session_state.goals) + 1 if st.session_state.goals else 0

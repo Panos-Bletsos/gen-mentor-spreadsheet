@@ -25,6 +25,7 @@ from modules.data_generator import generate_synthetic_spreadsheet_data_with_llm
 from modules.exercise_generator import start_exercise_with_llm
 from api_schemas import *
 from config import load_config
+from config.llm_steps import llm_settings_for
 from logging_config import setup_logging
 
 app_config = load_config(config_name="main")
@@ -88,16 +89,15 @@ async def log_requests(request: Request, call_next):
         http_logger.error("!!! %s %s failed (%.1fs): %s", method, path, duration, e)
         raise
 
-def get_llm(model_provider: str | None = None, model_name: str | None = None, **kwargs):
-    model_provider = model_provider or app_config.llm.provider
-    model_name = model_name or app_config.llm.model_name
-    if "base_url" not in kwargs and getattr(app_config.llm, "base_url", None):
-        kwargs["base_url"] = app_config.llm.base_url
-    reasoning_effort = getattr(app_config.llm, "reasoning_effort", None)
-    if reasoning_effort and reasoning_effort != "none":
-        kwargs.setdefault("reasoning_effort", reasoning_effort)
+def get_llm(model_provider: str | None = None, model_name: str | None = None, step: str | None = None, **kwargs):
+    s = llm_settings_for(app_config, step, model_provider, model_name)
+    if s.get("base_url") and "base_url" not in kwargs:
+        kwargs["base_url"] = s["base_url"]
+    eff = s.get("reasoning_effort")
+    if eff and eff != "none":
+        kwargs.setdefault("reasoning_effort", eff)
         kwargs.pop("temperature", None)
-    return LLMFactory.create(model=model_name, model_provider=model_provider, **kwargs)
+    return LLMFactory.create(model=s["model_name"], model_provider=s["provider"], **kwargs)
 
 UPLOAD_LOCATION = "/mnt/datadrive/tfwang/code/llm-mentor/data/cv/"
 
@@ -115,7 +115,7 @@ async def list_llm_models():
 
 @app.post("/chat-with-tutor")
 async def chat_with_autor(request: ChatWithAutorRequest):
-    llm = get_llm(request.model_provider, request.model_name)
+    llm = get_llm(request.model_provider, request.model_name, step="tutor_chat")
     learner_profile = request.learner_profile
     ex_id = request.exercise_id or None
     try:
@@ -138,14 +138,14 @@ async def chat_with_autor(request: ChatWithAutorRequest):
             cell_values = snap.get("cell_values")
             log_sheet_snapshot(ex_id, cell_values)
 
-        if request.mode in ("brainstorming", "exercise"):
+        if request.mode == "exercise":
             with TraceSession(f"{request.mode}_chat", exercise_id=ex_id) as trace_session:
                 result = chat_with_tutor_with_llm(
                     llm,
                     converted_messages,
                     learner_profile,
                     search_rag_manager=search_rag_manager,
-                    use_search=request.mode != "brainstorming",
+                    use_search=True,
                     mode=request.mode,
                     exercise_context=request.exercise_context,
                     trace_session=trace_session,
@@ -173,7 +173,9 @@ async def chat_with_autor(request: ChatWithAutorRequest):
 @app.post("/start-exercise")
 async def start_exercise(request: StartExerciseRequest):
     from uuid import uuid4 as _uuid4
-    llm = get_llm(request.model_provider, request.model_name)
+    llm = get_llm(request.model_provider, request.model_name, step="exercise_planner")
+    llms = {"data_and_judge": get_llm(step="exercise_data_and_judge"),
+            "opening": get_llm(step="exercise_opening")}
     exercise_id = str(_uuid4())[:8]
     try:
         log_lifecycle(exercise_id, "exercise_started")
@@ -185,6 +187,7 @@ async def start_exercise(request: StartExerciseRequest):
             extra_context=request.extra_context,
             skill_gaps=request.skill_gaps,
             exercise_id=exercise_id,
+            llms=llms,
         )
         return result
     except Exception as e:
@@ -418,7 +421,7 @@ async def explore_knowledge_points(request: KnowledgePointExplorationRequest):
 
 @app.post("/draft-knowledge-point")
 async def draft_knowledge_point(request: KnowledgePointDraftingRequest):
-    llm = get_llm()
+    llm = get_llm(step="text_draft")
     learner_profile = request.learner_profile
     learning_path = request.learning_path
     learning_session = request.learning_session
@@ -433,7 +436,7 @@ async def draft_knowledge_point(request: KnowledgePointDraftingRequest):
 
 @app.post("/draft-knowledge-points")
 async def draft_knowledge_points(request: KnowledgePointsDraftingRequest):
-    llm = get_llm()
+    llm = get_llm(step="text_draft")
     learner_profile = request.learner_profile
     learning_path = request.learning_path
     learning_session = request.learning_session
@@ -458,7 +461,7 @@ async def draft_knowledge_points(request: KnowledgePointsDraftingRequest):
 
 @app.post("/integrate-learning-document")
 async def integrate_learning_document(request: LearningDocumentIntegrationRequest):
-    llm = get_llm()
+    llm = get_llm(step="text_integrate")
     learner_profile = request.learner_profile
     learning_path = request.learning_path
     learning_session = request.learning_session
@@ -473,7 +476,7 @@ async def integrate_learning_document(request: LearningDocumentIntegrationReques
 
 @app.post("/generate-document-quizzes")
 async def generate_document_quizzes(request: KnowledgeQuizGenerationRequest):
-    llm = get_llm()
+    llm = get_llm(step="text_quiz")
     learner_profile = request.learner_profile
     learning_document = request.learning_document
     single_choice_count = request.single_choice_count
@@ -507,7 +510,7 @@ async def tailor_knowledge_content(request: TailoredContentGenerationRequest):
 
 @app.post("/generate-synthetic-sheet-data")
 async def generate_synthetic_sheet_data(request: SyntheticSheetDataGenerationRequest):
-    llm = get_llm(request.model_provider, request.model_name)
+    llm = get_llm(request.model_provider, request.model_name, step="exercise_data_and_judge")
     try:
         result = generate_synthetic_spreadsheet_data_with_llm(
             llm,

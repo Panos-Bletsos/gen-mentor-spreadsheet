@@ -9,14 +9,13 @@ from pydantic import BaseModel, field_validator
 
 from base import BaseAgent
 from base.search_rag import SearchRagManager, format_docs
-from modules.ai_chatbot_tutor.tools import BrainstormingDone, DemoEdit, HighlightCells, SheetUpdate
+from modules.ai_chatbot_tutor.formula_guard import guard_reply
 from utils.tracing import TraceSession
 
 logger = logging.getLogger(__name__)
 from modules.ai_chatbot_tutor.prompts.ai_chatbot_tutor import (
 	ai_tutor_chatbot_system_prompt,
 	ai_tutor_chatbot_task_prompt,
-	ai_tutor_brainstorming_task_prompt,
 	ai_tutor_exercise_task_prompt,
 )
 
@@ -67,7 +66,7 @@ class TutorChatPayload(BaseModel):
 	use_search: bool = True
 	top_k: int = 5
 	external_resources: Optional[str] = None
-	mode: str = "general"  # "general", "brainstorming", or "exercise"
+	mode: str = "general"  # "general" or "exercise"
 	exercise_context: Optional[dict] = None  # {"plan": {...}, "sheet_snapshot": {...}}
 
 	@field_validator("learner_profile")
@@ -120,13 +119,7 @@ class AITutorChatbot(BaseAgent):
 		# Select task prompt based on mode
 		exercise_ctx = data.get("exercise_context") or {}
 
-		if mode == "brainstorming":
-			task_prompt = ai_tutor_brainstorming_task_prompt
-			input_vars = {
-				"learner_profile": data.get("learner_profile", ""),
-				"messages": history_text,
-			}
-		elif mode == "exercise":
+		if mode == "exercise":
 			task_prompt = ai_tutor_exercise_task_prompt
 			input_vars = {
 				"learner_profile": data.get("learner_profile", ""),
@@ -135,7 +128,8 @@ class AITutorChatbot(BaseAgent):
 				"exercise_plan": json.dumps(exercise_ctx.get("plan", {})),
 				"sheet_snapshot": json.dumps(exercise_ctx.get("sheet_snapshot", {})),
 				"selection": json.dumps(exercise_ctx.get("selection")),
-				"hint_level": str(exercise_ctx.get("hint_level", 1)),
+				"current_step": json.dumps(exercise_ctx.get("current_step")),
+				"forbidden_formula": exercise_ctx.get("forbidden_formula") or "",
 			}
 		else:
 			task_prompt = ai_tutor_chatbot_task_prompt
@@ -145,38 +139,22 @@ class AITutorChatbot(BaseAgent):
 				"external_resources": external_context,
 			}
 
-		# General mode: use BaseAgent's invoke (unchanged path)
-		if mode == "general":
+		if mode != "exercise":
 			raw_reply = self.invoke(input_vars, task_prompt=task_prompt)
 			return {"response": raw_reply, "tool_calls": []}
 
-		# Brainstorming / Exercise mode: use bind_tools for structured signals
+		# Exercise mode: plain text reply, then the formula post-check (D-08).
 		lang_messages = self._build_messages(input_vars, task_prompt=task_prompt)
-
-		if mode == "brainstorming":
-			model_with_tools = self._model.bind_tools([BrainstormingDone])
-		else:  # exercise
-			model_with_tools = self._model.bind_tools([SheetUpdate, HighlightCells, DemoEdit])
-
 		if trace_session is not None:
-			with trace_session.span("AITutorChatbot", f"chat_{mode}") as rec:
+			with trace_session.span("AITutorChatbot", "chat_exercise") as rec:
 				rec.set_input(lang_messages)
-				ai_response = model_with_tools.invoke(lang_messages)
-				rec.set_response(ai_response)
-				tool_names = [tc["name"] for tc in (ai_response.tool_calls or [])]
-				rec.set_parsed({"content_preview": (ai_response.content or "")[:200], "tool_calls": tool_names})
+				ai_message = self._model.invoke(lang_messages)
+				rec.set_response(ai_message)
+				text = str(ai_message.text)
+				rec.set_parsed(text)
 		else:
-			ai_response = model_with_tools.invoke(lang_messages)
-
-		# Extract conversational text + any tool calls
-		result = {"response": ai_response.text or "", "tool_calls": []}
-		if ai_response.tool_calls:
-			for tc in ai_response.tool_calls:
-				result["tool_calls"].append({
-					"name": tc["name"],
-					"args": tc["args"],
-				})
-		return result
+			text = str(self._model.invoke(lang_messages).text)
+		return {"response": guard_reply(text, input_vars["forbidden_formula"]), "tool_calls": []}
 
 
 def chat_with_tutor_with_llm(

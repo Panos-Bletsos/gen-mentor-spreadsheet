@@ -33,59 +33,6 @@ def test_general_mode_returns_helpful_response(client, single_user_message):
 
 
 # ---------------------------------------------------------------------------
-# Scenario 2: Brainstorming mode asks clarifying questions (early turn)
-# ---------------------------------------------------------------------------
-# Given: messages with a single user turn "I want to practice spreadsheet formulas",
-#        mode "brainstorming"
-# When:  POST /chat-with-tutor is called
-# Then:  response is 200, response text is non-empty, and does NOT contain
-#        "brainstorming_done" (too early — only 1 turn)
-
-
-def test_brainstorming_early_asks_questions(client):
-    messages = str([{"role": "user", "content": "I want to practice spreadsheet formulas"}])
-    response = client.post(
-        "/chat-with-tutor",
-        json={
-            "messages": messages,
-            "learner_profile": "",
-            "mode": "brainstorming",
-        },
-    )
-    assert response.status_code == 200
-    reply = response.json()["response"]
-    assert len(reply) > 10
-    # Should NOT produce the done signal on the very first turn
-    assert "brainstorming_done" not in reply
-
-
-# ---------------------------------------------------------------------------
-# Scenario 3: Brainstorming produces done signal after enough context
-# ---------------------------------------------------------------------------
-# Given: messages with a full 5-turn conversation where user provides
-#        skill=VLOOKUP, domain=HR, difficulty=beginner, and confirms readiness
-# When:  POST /chat-with-tutor is called with mode "brainstorming"
-# Then:  response is 200, response text contains "brainstorming_done" and
-#        "exercise_topic" JSON block
-
-
-def test_brainstorming_produces_done_signal(client, brainstorming_converged_messages):
-    response = client.post(
-        "/chat-with-tutor",
-        json={
-            "messages": brainstorming_converged_messages,
-            "learner_profile": "",
-            "mode": "brainstorming",
-        },
-    )
-    assert response.status_code == 200
-    reply = response.json()["response"]
-    assert len(reply) > 0
-    assert "brainstorming_done" in reply
-    assert "exercise_topic" in reply
-
-
-# ---------------------------------------------------------------------------
 # Scenario 4: Exercise mode references the exercise plan
 # ---------------------------------------------------------------------------
 # Given: messages with "Where should I start?", mode "exercise", and an

@@ -17,6 +17,8 @@ from modules.exercise_generator.prompts.exercise_planner import (
     opening_message_system_prompt,
     opening_message_task_prompt,
 )
+from modules.ai_chatbot_tutor.formula_guard import leaks_formula
+from modules.exercise_generator.expected import compute_expected, template_for_sheet
 from modules.exercise_generator.schemas import (
     ExercisePlan,
     JudgeQualityResult,
@@ -278,11 +280,15 @@ def start_exercise_with_llm(
     extra_context: str = "",
     skill_gaps: list | None = None,
     exercise_id: Optional[str] = None,
+    llms: dict | None = None,
 ) -> dict:
     """Run the 4-step exercise generation chain.
 
+    `llms` may hold per-step LLMs ("data_and_judge", "opening"); missing ones fall back to `llm`.
     Returns dict with keys: exercise_id, exercise_plan, spreadsheet_data, tutor_message.
     """
+    data_llm = (llms or {}).get("data_and_judge", llm)
+    opening_llm = (llms or {}).get("opening", llm)
     chain_start = time.time()
     topic_str = _topic_to_str(topic)
     quality_summary: dict = {}
@@ -342,7 +348,7 @@ def start_exercise_with_llm(
         logger.info("EXERCISE [Step 2/4] Generating data + quality judging + solvability")
         all_sheets_data = []
         quality_records: list[dict] = []  # per-sheet quality history for trace + returned data
-        judge = QualityJudge(llm)
+        judge = QualityJudge(data_llm)
 
         # Outer re-plan loop: re-run the planner on structural solvability failures
         for re_plan_attempt in range(2):
@@ -366,7 +372,7 @@ def start_exercise_with_llm(
                     try:
                         with trace.span("SyntheticDataGenerator", step_label) as rec:
                             sheet_data = generate_with_tracing(
-                                llm,
+                                data_llm,
                                 user_request=data_request["user_request"],
                                 row_count=data_request["row_count"],
                                 columns=data_request["columns"],
@@ -396,7 +402,7 @@ def start_exercise_with_llm(
                     try:
                         with trace.span("SyntheticDataGenerator", step_label) as rec:
                             sheet_data = generate_with_tracing(
-                                llm,
+                                data_llm,
                                 user_request=data_request["user_request"],
                                 row_count=data_request["row_count"],
                                 columns=data_request["columns"],
@@ -443,7 +449,8 @@ def start_exercise_with_llm(
                     logger.info("EXERCISE quality judge PASSED for sheet '%s' (attempt %d)", sheet_dict["name"], attempt + 1)
 
                     # Step 4 (NEW): Solvability gate
-                    solved, error_msg = _check_solvability(sheet_dict, sheet_data)
+                    gate_dict = {**sheet_dict, "expected_formula_template": template_for_sheet(exercise_plan.model_dump(), sheet_dict["name"])}
+                    solved, error_msg = _check_solvability(gate_dict, sheet_data)
                     if not solved:
                         logger.warning("EXERCISE solvability check FAILED for sheet '%s' (attempt %d): %s", sheet_dict["name"], attempt + 1, error_msg)
                         if "Structural:" in error_msg and re_plan_attempt == 0:
@@ -492,19 +499,28 @@ def start_exercise_with_llm(
         # Combine into single spreadsheet_data payload
         spreadsheet_data = {"sheets": all_sheets_data}
 
+        # Expected value of every step cell, computed once here (frontend checks against it)
+        plan_with_cells, expected_values, expected_errors = compute_expected(
+            exercise_plan.model_dump(), all_sheets_data
+        )
+
         # Build exercise-level quality summary and attach to the trace
         sheets_failed = [r["name"] for r in quality_records if r["judged"] and not r["final_passed"]]
         quality_summary = {
             "quality_passed": len(sheets_failed) == 0,
             "sheets_failed": sheets_failed,
             "sheets": quality_records,
+            "expected_errors": expected_errors,
         }
         trace.set_quality_summary(quality_summary)
+        if expected_errors:
+            raise ValueError("expected values: " + "; ".join(expected_errors))
+        exercise_plan = ExercisePlan(**plan_with_cells)
 
         # --- Step 4: Generate Opening Message ---
         logger.info("EXERCISE [Step 3/4] Data generation complete for %d sheets", len(all_sheets_data))
         logger.info("EXERCISE [Step 4/4] Generating opening message")
-        msg_gen = OpeningMessageGenerator(llm)
+        msg_gen = OpeningMessageGenerator(opening_llm)
         sheet_names = [s["name"] for s in all_sheets_data]
         columns_summary = "; ".join(
             # Extract row-1 values (header names) from the A1 cell-map, sorted by column letter.
@@ -531,12 +547,20 @@ def start_exercise_with_llm(
                 {"messages": [ai_response]}, only_text=True, exclude_think=True, json_output=False
             ))
             rec.set_parsed(tutor_message)
+        # The opening message sees the whole plan: never let it give away a step's formula.
+        for st in exercise_plan.steps:
+            row = re.sub(r"^[A-Z]+", "", st.cells[0]) if st.cells else "2"
+            if leaks_formula(tutor_message, st.formula.replace("{row}", row)):
+                logger.warning("EXERCISE opening message leaked a step formula; using a plain opener")
+                tutor_message = f"{exercise_plan.scenario}\n\nStart with step 1 in the list on the right."
+                break
 
     logger.info("EXERCISE chain complete (%.1fs)", time.time() - chain_start)
     return {
         "exercise_id": exercise_id,
         "exercise_plan": exercise_plan.model_dump(),
         "spreadsheet_data": spreadsheet_data,
+        "expected_values": expected_values,
         "tutor_message": tutor_message,
         "quality_summary": quality_summary,
     }

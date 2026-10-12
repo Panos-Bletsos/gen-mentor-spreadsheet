@@ -42,18 +42,6 @@ def single_user_message():
 
 
 @pytest.fixture
-def brainstorming_converged_messages():
-    """A 5-turn brainstorming conversation ready for the done signal."""
-    return str([
-        {"role": "user", "content": "I want to practice VLOOKUP"},
-        {"role": "assistant", "content": "Great choice! What domain or context interests you? For example, HR data, sales records, or inventory management?"},
-        {"role": "user", "content": "HR data - looking up employee names from IDs"},
-        {"role": "assistant", "content": "Perfect! And what difficulty level would you prefer?"},
-        {"role": "user", "content": "Beginner. Yes let's start!"},
-    ])
-
-
-@pytest.fixture
 def exercise_context_fixture():
     """A realistic exercise_context dict for exercise-mode chat tests."""
     return {

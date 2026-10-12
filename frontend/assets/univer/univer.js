@@ -20,9 +20,70 @@ var univerAPI;
     // --- Selection / focus tracking ---
     setupSelectionTracking();
 
+    // --- Cell-edit log (G-16): committed edits queue in localStorage until takeEdits() ---
+    setupEditLog();
+
     // --- Tutor highlights (re-applied on every iframe mount) ---
     applyHighlights(window.__HIGHLIGHTS__);
 })();
+
+var EDIT_KEY = "gm_edit_queue";
+
+function _readQueue() {
+    try { return JSON.parse(localStorage.getItem(EDIT_KEY) || "[]"); } catch (e) { return []; }
+}
+
+function _pushEdit(e) {
+    try { var q = _readQueue(); q.push(e); localStorage.setItem(EDIT_KEY, JSON.stringify(q)); } catch (err) {}
+}
+
+/** Return and clear the queued cell edits (called by the snapshot JS in exercise.py). */
+function takeEdits() {
+    var q = _readQueue();
+    try { localStorage.removeItem(EDIT_KEY); } catch (e) {}
+    return q;
+}
+
+function setupEditLog() {
+    try {
+        univerAPI.onCommandExecuted(function (cmd) {
+            try {
+                if (!cmd || cmd.id !== "sheet.command.set-range-values") return;
+                var p = cmd.params || {};
+                var wb = univerAPI.getActiveWorkbook();
+                var ws = (p.subUnitId && wb.getSheetBySheetId) ? wb.getSheetBySheetId(p.subUnitId) : null;
+                ws = ws || wb.getActiveSheet();
+                var sheetName = ws.getSheetName ? ws.getSheetName() : null;
+                var range = p.range;
+                if (!range) {
+                    var pos = getActiveCellPosition();
+                    range = pos ? { startRow: pos.row, startColumn: pos.col } : null;
+                }
+                if (!range || !p.value) return;
+                // value is one cell {f, v, ...} or a matrix value[row][col] in absolute sheet coordinates.
+                var cells = [];
+                if ("v" in p.value || "f" in p.value || "p" in p.value || "s" in p.value) {
+                    cells.push([range.startRow, range.startColumn, p.value]);
+                } else {
+                    Object.keys(p.value).forEach(function (r) {
+                        Object.keys(p.value[r] || {}).forEach(function (c) {
+                            cells.push([parseInt(r, 10), parseInt(c, 10), p.value[r][c]]);
+                        });
+                    });
+                }
+                var now = Date.now();
+                cells.forEach(function (x) {
+                    var cell = x[2] || {};
+                    if (!cell.f && cell.v === undefined) return;  // style-only change
+                    _pushEdit({ t_ms: now, lesson: window.__LESSON_ID__ || null,
+                                exercise: window.__EXERCISE_ID__ || null, sheet: sheetName,
+                                cell: columnIndexToLetter(x[1]) + (x[0] + 1),
+                                f: cell.f || null, v: cell.v === undefined ? null : cell.v });
+                });
+            } catch (e) { console.warn("edit log:", e); }
+        });
+    } catch (e) { console.warn("edit log setup failed:", e); }
+}
 
 /**
  * Convert a 0-based column index to a spreadsheet column letter (0 → A, 25 → Z, 26 → AA, …)
@@ -215,7 +276,40 @@ function getWorkbookSnapshot() {
     try {
         var workbook = univerAPI.getActiveWorkbook();
         if (workbook) {
-            return workbook.save();
+            var snap = workbook.save();
+            // Give every formula cell both f and its computed v. save() leaves filled-down
+            // formulas as {si} with no f, and may not carry a fresh v.
+            try {
+                workbook.getSheets().forEach(function (ws) {
+                    var sheet = snap.sheets[ws.getSheetId()];
+                    var cellData = sheet && sheet.cellData;
+                    if (!cellData) return;
+                    var rows = 0, cols = 0;
+                    Object.keys(cellData).forEach(function (r) {
+                        rows = Math.max(rows, parseInt(r, 10) + 1);
+                        Object.keys(cellData[r] || {}).forEach(function (c) {
+                            cols = Math.max(cols, parseInt(c, 10) + 1);
+                        });
+                    });
+                    if (!rows || !cols) return;
+                    var range = ws.getRange(0, 0, rows, cols);
+                    var fs = range.getFormulas();
+                    var vs = range.getValues();
+                    for (var r = 0; r < rows; r++) {
+                        for (var c = 0; c < cols; c++) {
+                            var f = fs[r] && fs[r][c];
+                            if (!f) continue;
+                            cellData[r] = cellData[r] || {};
+                            var cell = cellData[r][c] = cellData[r][c] || {};
+                            cell.f = f;
+                            cell.v = vs[r] ? vs[r][c] : cell.v;
+                        }
+                    }
+                });
+            } catch (e) {
+                console.warn("getWorkbookSnapshot: formula read failed, using plain save()", e);
+            }
+            return snap;
         }
     } catch (error) {
         console.error("Error getting workbook data:", error);

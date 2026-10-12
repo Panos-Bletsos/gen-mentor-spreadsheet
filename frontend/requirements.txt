@@ -16,3 +16,4 @@ pdfplumber
 httpx
 pandas
 plotly
+pytest

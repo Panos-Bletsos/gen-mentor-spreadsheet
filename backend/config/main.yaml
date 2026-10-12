@@ -11,8 +11,20 @@ server:
   host: 127.0.0.1
   port: 5000
 
-llm:
+llm:                      # global default: every step not listed below
   provider: openai
-  model_name: gpt-5.4
+  model_name: gpt-5.5-2026-04-23
   base_url: null
-  reasoning_effort: low
+  reasoning_effort: medium
+
+# Per-step choices. Each entry is merged over `llm`; missing fields come from `llm`.
+# Text condition steps use the same flagship as the Doing condition on purpose,
+# so RQ1 compares teaching methods, not models.
+llm_overrides:
+  exercise_planner:        {reasoning_effort: high}
+  exercise_data_and_judge: {reasoning_effort: medium}
+  exercise_opening:        {model_name: gpt-5.4-mini-2026-03-17, reasoning_effort: low}
+  tutor_chat:              {reasoning_effort: low}
+  text_draft:              {reasoning_effort: medium}
+  text_integrate:          {reasoning_effort: medium}
+  text_quiz:               {reasoning_effort: low}

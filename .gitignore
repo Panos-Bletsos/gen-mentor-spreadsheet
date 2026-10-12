@@ -29,6 +29,9 @@ logs/
 .idea/
 .playwright-mcp/
 
+# Test run output (e2e logs, check results). Kept on disk, not in git.
+test-results/
+
 # Thesis docs, notes, presentation, supervisor meetings
 # (everything lives under thesis/)
 thesis/
