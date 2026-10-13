@@ -26,8 +26,8 @@ Your role is to perform the "Integration" step by synthesizing multiple `knowled
 
 2.  **Write Wrappers**:
     * **`title`**: Write a new, high-level title for the *entire* session.
-    * **`overview`**: Write a concise overview that introduces the session's themes and objectives.
-    * **`summary`**: Write a summary of the key takeaways and actionable insights from the combined `content`.
+    * **`overview`**: Write a concise overview, at most 40 words, that introduces the session's themes and objectives.
+    * **`summary`**: Write a summary, at most 40 words, of the key takeaways and actionable insights from the combined `content`.
 
 3.  **Personalize and Refine**:
     * Adapt the final tone and style based on the `learner_profile`.

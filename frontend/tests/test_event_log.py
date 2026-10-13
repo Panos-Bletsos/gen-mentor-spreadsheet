@@ -88,7 +88,8 @@ def test_lesson_started_fields_override_old_exercise():
 def test_step_map_resolves_first_sheet_and_copies_cells():
     result = {
         "exercise_plan": {"steps": [
-            {"goal": "Total", "sheet": "", "cells": ["E2"]},
+            {"goal": "Total", "sheet": "", "cells": ["E2"], "formula": "=SUM(C{row})", "hint": "h0",
+             "explanation": "x0"},
             {"goal": "Avg", "sheet": "Other", "cells": ["B2", "B3"]},
             {"goal": "No cells"},
         ]},
@@ -96,9 +97,12 @@ def test_step_map_resolves_first_sheet_and_copies_cells():
         "expected_values": {"Data": {"E2": 1}},
     }
     assert step_map(result) == [
-        {"index": 0, "sheet": "Data", "cells": ["E2"], "goal": "Total"},
-        {"index": 1, "sheet": "Other", "cells": ["B2", "B3"], "goal": "Avg"},
-        {"index": 2, "sheet": "Data", "cells": [], "goal": "No cells"},
+        {"index": 0, "sheet": "Data", "cells": ["E2"], "goal": "Total", "formula": "=SUM(C{row})",
+         "expected": {"E2": 1}, "hint": "h0", "explanation": "x0"},
+        {"index": 1, "sheet": "Other", "cells": ["B2", "B3"], "goal": "Avg", "formula": "",
+         "expected": {"B2": None, "B3": None}, "hint": "", "explanation": ""},
+        {"index": 2, "sheet": "Data", "cells": [], "goal": "No cells", "formula": "",
+         "expected": {}, "hint": "", "explanation": ""},
     ]
     assert step_map({}) == [] and step_map(None) == []
 

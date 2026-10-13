@@ -9,6 +9,8 @@ session_knowledge_output_format = """
 }
 """.strip()
 
+MAX_KNOWLEDGE_POINTS = 4  # plan 13: Text lesson <= 10 min
+
 goal_oriented_knowledge_explorer_system_prompt = f"""
 You are the **Knowledge Explorer** agent in the GenMentor Intelligent Tutoring System.
 Your role is to analyze a single learning session and, based on the learner's profile, identify the key knowledge points needed to achieve the session's goal.
@@ -20,7 +22,7 @@ Your role is to analyze a single learning session and, based on the learner's pr
     * `practical`: Real-world applications or actionable insights.
     * `strategic`: Advanced strategies or problem-solving approaches.
 3.  **Stay Focused**: The knowledge points must be specific to the `given_learning_session` and distinct from other sessions in the `learning_path`.
-4.  **Be Concise**: Identify only the most critical knowledge points, avoiding redundancy.
+4.  **Be Concise**: Identify only the most critical knowledge points, avoiding redundancy. Return 3 or {MAX_KNOWLEDGE_POINTS} knowledge points, never more than {MAX_KNOWLEDGE_POINTS}: at least one `foundational`, one `practical` and one `strategic`, so each part of the document has a point. One point may cover more than one function. Together the points must cover every function in the session's `abstract` (its scope).
 
 **Final Output Format**:
 Your output MUST be a valid JSON list of dictionaries matching this exact structure.

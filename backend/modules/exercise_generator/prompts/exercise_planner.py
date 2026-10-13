@@ -59,12 +59,13 @@ Rules:
 - `prefilled` lists columns that are pre-populated with realistic data for context.
 - Every step has exactly one `target` and one `formula`. `target` is either a `student_fills` column name (the formula fills every data row of that column) or one empty A1 cell outside the grid (e.g. a total in "H2"). `sheet` is the name of the sheet the target is on.
 - Every `student_fills` column is the `target` of exactly one step.
-- `formula` is the expected answer: it starts with `=` and, for column targets, uses {{row}} as a placeholder for the row number (e.g. "=SUMIF(A:A,E{{row}},C:C)"). Data rows start at row 2 (row 1 holds the headers).
+- `formula` is the expected answer: it starts with `=` and, for column targets, uses {{row}} as a placeholder for the row number (e.g. "=SUMIF($A$2:$A$9,E{{row}},$C$2:$C$9)"). Data rows start at row 2 (row 1 holds the headers).
 - Every step has an `explanation`: one or two plain sentences on why the formula works, without repeating the formula.
 - Keep `row_count` between 5 and 20; prefer lower counts for beginner gaps to reduce cognitive load.
 - Use "all" in `prefilled` only if every column in that sheet is pre-populated.
 - `constants` lists OFF-GRID constant cells that formulas reference. Each constant needs a `cell` (A1 address of the value), a `label` (human-readable name), and optionally a `label_cell` (A1 address to print the label). Set `constants: []` if no off-grid constants are used.
 - REF-CLOSURE RULE: Every cell address referenced in a step's `formula` (after stripping `$`) must be EITHER: (a) a column in `columns` at a known grid position, OR (b) declared in `constants`, OR (c) another answer cell in `student_fills`. Formulas must NEVER reference an address that doesn't exist in the grid or constants list.
+- BOUNDED RANGES RULE: Ranges must be bounded to the data rows, e.g. `E2:E9` for row_count 8. Never `E:E` or `2:2`.
 - NUMERIC OPERANDS RULE: Every operand in an arithmetic formula (`*`, `/`, `+`, `-`) must resolve to a numeric value at runtime. String values cannot be multiplied or divided. Prefilled columns used as arithmetic operands must contain numbers. Multiplier grids (e.g. Dev/Stage/Prod) must have numeric values in their header row or a numeric base column — not text labels.
 """.strip()
 

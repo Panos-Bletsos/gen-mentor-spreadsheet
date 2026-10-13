@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ast
+import logging
+import re
 from typing import Any, Mapping, Optional, List
 from concurrent.futures import ThreadPoolExecutor
 
@@ -9,11 +11,38 @@ from pydantic import BaseModel, field_validator
 from base import BaseAgent
 from base.search_rag import SearchRagManager, format_docs
 from modules.personalized_resource_delivery.prompts.search_enhanced_knowledge_drafter import (
+    DRAFT_MAX_WORDS,
+    DRAFT_REWRITE_OVER,
+    draft_too_long_note,
     search_enhanced_knowledge_drafter_system_prompt,
     search_enhanced_knowledge_drafter_task_prompt,
 )
 from modules.personalized_resource_delivery.schemas import KnowledgeDraft
 from config.loader import default_config
+
+logger = logging.getLogger(__name__)
+
+
+def count_words(text) -> int:
+    """Plan 13: tokens between spaces that hold a letter or digit. `=SUM(A1:A5)` is 1; `|`, `---`, `#` are 0.
+    Same rule as frontend/utils/format.count_words (keep both the same)."""
+    return sum(1 for t in str(text or "").split() if re.search(r"[A-Za-z0-9]", t))
+
+
+def shorten_if_long(draft: dict, redo, over: int = DRAFT_REWRITE_OVER) -> dict:
+    """One rewrite when a draft is over `over` words; keeps the shorter of the two; never cuts text."""
+    n = count_words(draft.get("content"))
+    if n <= over:
+        logger.info("DRAFT    words=%d limit=%d rewrite=no", n, DRAFT_MAX_WORDS)
+        return draft
+    try:
+        second = redo(n)
+    except Exception as e:  # keep the first draft; a failed rewrite must not fail the lesson
+        logger.warning("DRAFT    words=%d limit=%d rewrite failed, first draft kept: %s", n, DRAFT_MAX_WORDS, e)
+        return draft
+    m = count_words(second.get("content"))
+    logger.info("DRAFT    words=%d->%d limit=%d rewrite=yes", n, m, DRAFT_MAX_WORDS)
+    return second if m < n else draft
 
 
 class KnowledgeDraftPayload(BaseModel):
@@ -62,8 +91,11 @@ class SearchEnhancedKnowledgeDrafter(BaseAgent):
                 ext = data.get("external_resources") or ""
                 data["external_resources"] = f"{ext}{context}"
         raw_output = self.invoke(data, task_prompt=search_enhanced_knowledge_drafter_task_prompt)
-        validated_output = KnowledgeDraft.model_validate(raw_output)
-        return validated_output.model_dump()
+        first = KnowledgeDraft.model_validate(raw_output).model_dump()
+        # Plan 13: one rewrite of a draft that is too long (Text lesson <= 10 min)
+        return shorten_if_long(first, lambda n: KnowledgeDraft.model_validate(self.invoke(
+            {**data, "n_words": n, "max_words": DRAFT_MAX_WORDS},
+            task_prompt=search_enhanced_knowledge_drafter_task_prompt + draft_too_long_note)).model_dump())
 
 def draft_knowledge_point_with_llm(
     llm,

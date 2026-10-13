@@ -207,6 +207,50 @@ def step_correct(step: dict, results: dict) -> bool:
     return bool(cells) and all(sheet_res.get(a1) == "correct" for a1 in cells)
 
 
+# Plan 12: per-step check results, kept in check_history and logged as step_checked.
+MISTAKES = ("wrong_function", "wrong_value", "wrong_range", "no_formula")
+
+
+def step_cell_results(step: dict, results: dict) -> dict:
+    """{a1: status} for the step's own cells; a cell missing from results = "empty"."""
+    sheet_res = (results or {}).get(_step_sheet(step, results or {}), {})
+    return {a1: sheet_res.get(a1, "empty") for a1 in step.get("cells") or []}
+
+
+def step_status(cells: dict) -> str:
+    """"correct" if all correct; "empty" if all empty (or no cells); else the first of MISTAKES
+    found among the cells; else "partly" (only correct and empty)."""
+    vals = set((cells or {}).values())
+    if not vals or vals == {"empty"}:
+        return "empty"
+    if vals == {"correct"}:
+        return "correct"
+    return next((m for m in MISTAKES if m in vals), "partly")
+
+
+def check_changes(steps, results, history, skip=()) -> list[dict]:
+    """[{"step", "status", "cells"}] for each step not in skip whose step_cell_results differ
+    from the "cells" of its last entry in history (no entry = all cells empty)."""
+    last = {}
+    for entry in history or []:
+        last[entry["step"]] = entry["cells"]
+    out = []
+    for i, step in enumerate(steps or []):
+        if i in set(skip or ()):
+            continue
+        cells = step_cell_results(step, results)
+        before = last.get(i, {a1: "empty" for a1 in cells})
+        if cells != before:
+            out.append({"step": i, "status": step_status(cells), "cells": cells})
+    return out
+
+
+def mistake_kinds(history, i) -> list[str]:
+    """Kinds from MISTAKES seen in any cell of step i's entries, in MISTAKES order."""
+    seen = {v for e in history or [] if e.get("step") == i for v in (e.get("cells") or {}).values()}
+    return [m for m in MISTAKES if m in seen]
+
+
 def current_step(steps: list[dict], results: dict, answered: Iterable[int] = ()) -> int:
     answered = set(answered or ())
     for i, step in enumerate(steps):

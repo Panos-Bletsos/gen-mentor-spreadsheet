@@ -114,7 +114,7 @@ async def list_llm_models():
         return JSONResponse(status_code=500, content={"detail": str(e)})
 
 @app.post("/chat-with-tutor")
-async def chat_with_autor(request: ChatWithAutorRequest):
+def chat_with_autor(request: ChatWithAutorRequest):
     llm = get_llm(request.model_provider, request.model_name, step="tutor_chat")
     learner_profile = request.learner_profile
     ex_id = request.exercise_id or None
@@ -149,6 +149,7 @@ async def chat_with_autor(request: ChatWithAutorRequest):
                     mode=request.mode,
                     exercise_context=request.exercise_context,
                     trace_session=trace_session,
+                    lifecycle=request.lifecycle,
                 )
         else:
             result = chat_with_tutor_with_llm(
@@ -171,7 +172,7 @@ async def chat_with_autor(request: ChatWithAutorRequest):
         return JSONResponse(status_code=500, content={"detail": str(e)})
 
 @app.post("/start-exercise")
-async def start_exercise(request: StartExerciseRequest):
+def start_exercise(request: StartExerciseRequest):
     from uuid import uuid4 as _uuid4
     llm = get_llm(request.model_provider, request.model_name, step="exercise_planner")
     llms = {"data_and_judge": get_llm(step="exercise_data_and_judge"),
@@ -195,7 +196,7 @@ async def start_exercise(request: StartExerciseRequest):
 
 
 @app.post("/derive-knowledge-points", response_model=DeriveKnowledgePointsResponse)
-async def derive_knowledge_points(request: DeriveKnowledgePointsRequest):
+def derive_knowledge_points(request: DeriveKnowledgePointsRequest):
     llm = get_llm()
     learner_profile = request.learner_profile
     learning_path = request.learning_path
@@ -229,7 +230,7 @@ async def derive_knowledge_points(request: DeriveKnowledgePointsRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/refine-learning-goal")
-async def refine_learning_goal(request: LearningGoalRefinementRequest):
+def refine_learning_goal(request: LearningGoalRefinementRequest):
     llm = get_llm(request.model_provider, request.model_name)
     try:
         refined_learning_goal = refine_learning_goal_with_llm(llm, request.learning_goal, request.learner_information)
@@ -238,7 +239,7 @@ async def refine_learning_goal(request: LearningGoalRefinementRequest):
         return JSONResponse(status_code=500, content={"detail": str(e)})
 
 @app.post("/identify-skill-gap-with-info")
-async def identify_skill_gap_with_info(request: SkillGapIdentificationRequest):
+def identify_skill_gap_with_info(request: SkillGapIdentificationRequest):
     llm = get_llm(request.model_provider, request.model_name)
     learning_goal = request.learning_goal
     learner_information = request.learner_information
@@ -285,7 +286,7 @@ async def identify_skill_gap(goal: str = Form(...), cv: UploadFile = File(...), 
         return JSONResponse(status_code=500, content={"detail": str(e)})
 
 @app.post("/create-learner-profile-with-info")
-async def create_learner_profile_with_info(request: LearnerProfileInitializationWithInfoRequest):
+def create_learner_profile_with_info(request: LearnerProfileInitializationWithInfoRequest):
     llm = get_llm(request.model_provider, request.model_name)
     learner_information = request.learner_information
     learning_goal = request.learning_goal
@@ -312,7 +313,7 @@ async def create_learner_profile_with_info(request: LearnerProfileInitialization
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/create-learner-profile")
-async def create_learner_profile(request: LearnerProfileInitializationRequest):
+def create_learner_profile(request: LearnerProfileInitializationRequest):
     llm = get_llm(request.model_provider, request.model_name)
     file_location = f"{UPLOAD_LOCATION}{request.cv_path}"
     learner_information = extract_text_from_pdf(file_location)
@@ -332,7 +333,7 @@ async def create_learner_profile(request: LearnerProfileInitializationRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/update-learner-profile")
-async def update_learner_profile(request: LearnerProfileUpdateRequest):
+def update_learner_profile(request: LearnerProfileUpdateRequest):
     llm = get_llm(request.model_provider, request.model_name)
     learner_profile = request.learner_profile
     learner_interactions = request.learner_interactions
@@ -359,7 +360,7 @@ async def update_learner_profile(request: LearnerProfileUpdateRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/schedule-learning-path")
-async def schedule_learning_path(request: LearningPathSchedulingRequest):
+def schedule_learning_path(request: LearningPathSchedulingRequest):
     llm = get_llm(request.model_provider, request.model_name)
     learner_profile = request.learner_profile
     session_count = request.session_count
@@ -376,7 +377,7 @@ async def schedule_learning_path(request: LearningPathSchedulingRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/reschedule-learning-path")
-async def reschedule_learning_path(request: LearningPathReschedulingRequest):
+def reschedule_learning_path(request: LearningPathReschedulingRequest):
     llm = get_llm(request.model_provider, request.model_name)
     learner_profile = request.learner_profile
     learning_path = request.learning_path
@@ -402,7 +403,7 @@ async def reschedule_learning_path(request: LearningPathReschedulingRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/explore-knowledge-points")
-async def explore_knowledge_points(request: KnowledgePointExplorationRequest):
+def explore_knowledge_points(request: KnowledgePointExplorationRequest):
     llm = get_llm()
     learner_profile = request.learner_profile
     learning_path = request.learning_path
@@ -420,7 +421,7 @@ async def explore_knowledge_points(request: KnowledgePointExplorationRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/draft-knowledge-point")
-async def draft_knowledge_point(request: KnowledgePointDraftingRequest):
+def draft_knowledge_point(request: KnowledgePointDraftingRequest):
     llm = get_llm(step="text_draft")
     learner_profile = request.learner_profile
     learning_path = request.learning_path
@@ -435,7 +436,7 @@ async def draft_knowledge_point(request: KnowledgePointDraftingRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/draft-knowledge-points")
-async def draft_knowledge_points(request: KnowledgePointsDraftingRequest):
+def draft_knowledge_points(request: KnowledgePointsDraftingRequest):
     llm = get_llm(step="text_draft")
     learner_profile = request.learner_profile
     learning_path = request.learning_path
@@ -460,7 +461,7 @@ async def draft_knowledge_points(request: KnowledgePointsDraftingRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/integrate-learning-document")
-async def integrate_learning_document(request: LearningDocumentIntegrationRequest):
+def integrate_learning_document(request: LearningDocumentIntegrationRequest):
     llm = get_llm(step="text_integrate")
     learner_profile = request.learner_profile
     learning_path = request.learning_path
@@ -475,7 +476,7 @@ async def integrate_learning_document(request: LearningDocumentIntegrationReques
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/generate-document-quizzes")
-async def generate_document_quizzes(request: KnowledgeQuizGenerationRequest):
+def generate_document_quizzes(request: KnowledgeQuizGenerationRequest):
     llm = get_llm(step="text_quiz")
     learner_profile = request.learner_profile
     learning_document = request.learning_document
@@ -490,7 +491,7 @@ async def generate_document_quizzes(request: KnowledgeQuizGenerationRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/tailor-knowledge-content")
-async def tailor_knowledge_content(request: TailoredContentGenerationRequest):
+def tailor_knowledge_content(request: TailoredContentGenerationRequest):
     llm = get_llm()
     learning_path = request.learning_path
     learner_profile = request.learner_profile
@@ -509,7 +510,7 @@ async def tailor_knowledge_content(request: TailoredContentGenerationRequest):
 
 
 @app.post("/generate-synthetic-sheet-data")
-async def generate_synthetic_sheet_data(request: SyntheticSheetDataGenerationRequest):
+def generate_synthetic_sheet_data(request: SyntheticSheetDataGenerationRequest):
     llm = get_llm(request.model_provider, request.model_name, step="exercise_data_and_judge")
     try:
         result = generate_synthetic_spreadsheet_data_with_llm(

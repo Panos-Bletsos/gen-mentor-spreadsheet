@@ -68,6 +68,7 @@ class TutorChatPayload(BaseModel):
 	external_resources: Optional[str] = None
 	mode: str = "general"  # "general" or "exercise"
 	exercise_context: Optional[dict] = None  # {"plan": {...}, "sheet_snapshot": {...}}
+	lifecycle: Optional[str] = None  # "exercise_completed" = the Finish reply (plan 12: no RAG)
 
 	@field_validator("learner_profile")
 	@classmethod
@@ -100,7 +101,8 @@ class AITutorChatbot(BaseAgent):
 		logger.info("TUTOR    chat starting (mode=%s, messages=%d, use_search=%s)", mode, msg_count, data.get("use_search", True))
 
 		external_context = data.get("external_resources") or ""
-		if self.search_rag_manager is not None and query:
+		# Plan 12: the Finish reply gets no web search or RAG.
+		if self.search_rag_manager is not None and query and data.get("lifecycle") != "exercise_completed":
 			try:
 				if data.get("use_search", True):
 					logger.info("TUTOR    RAG web search + retrieval for query: %.80s", query)
@@ -168,6 +170,7 @@ def chat_with_tutor_with_llm(
 	mode: str = "general",
 	exercise_context: Optional[dict] = None,
 	trace_session: Optional[TraceSession] = None,
+	lifecycle: Optional[str] = None,
 ):
 	"""Convenience helper to run an AI tutor chat turn with optional RAG.
 
@@ -183,5 +186,6 @@ def chat_with_tutor_with_llm(
 		"top_k": top_k,
 		"mode": mode,
 		"exercise_context": exercise_context,
+		"lifecycle": lifecycle,
 	}
 	return agent.chat(payload, trace_session=trace_session)

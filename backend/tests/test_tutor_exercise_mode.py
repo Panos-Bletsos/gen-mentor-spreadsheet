@@ -57,3 +57,43 @@ def test_prompt_has_forbidden_formula_and_no_ladder():
     assert "NEVER reveal" in text
     assert "Rung" not in text
     assert "DemoAction" not in text
+
+
+def test_finish_reply_with_current_step_formula_is_blocked():
+    # Mid-exercise Finish uses the same exercise-mode path, so the guard covers the current step.
+    payload = _payload()
+    payload["messages"] = [{
+        "role": "user",
+        "content": "[SYSTEM] The student has finished the exercise. Please summarize their performance.\n\n"
+                   "Step status:\nStep 1 (Total sales): not done yet.",
+    }]
+    agent = AITutorChatbot(FakeListChatModel(responses=["Good work! For step 1 type =SUM(B2:B9)."]))
+    out = agent.chat(payload)
+    assert out == {"response": BLOCKED_MSG, "tool_calls": []}
+
+
+class FakeSearch:
+    def __init__(self):
+        self.calls = []
+
+    def invoke(self, query):
+        self.calls.append(("invoke", query))
+        return []
+
+    def retrieve(self, query, k=5):
+        self.calls.append(("retrieve", query))
+        return []
+
+
+def test_finish_skips_web_search():
+    search = FakeSearch()
+    agent = AITutorChatbot(FakeListChatModel(responses=["Well done."]), search_rag_manager=search)
+    agent.chat(dict(_payload(), lifecycle="exercise_completed"))
+    assert search.calls == []
+
+
+def test_normal_exercise_chat_still_searches():
+    search = FakeSearch()
+    agent = AITutorChatbot(FakeListChatModel(responses=["SUM adds numbers."]), search_rag_manager=search)
+    agent.chat(_payload())
+    assert len(search.calls) == 1

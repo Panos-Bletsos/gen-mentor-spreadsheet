@@ -13,6 +13,12 @@ from typing import Any
 
 _A1 = re.compile(r"^([A-Z]+)([0-9]+)$")
 _KEY = re.compile(r"^'?\[ex\.xlsx\](.+?)'?!([A-Z]+[0-9]+)$")
+_WHOLE_LINE = re.compile(r"(?<![A-Z0-9$])(\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?[0-9]+:\$?[0-9]+)(?![A-Z0-9$])")
+
+
+def whole_line_refs(formula: str) -> list[str]:
+    """Whole-column or whole-row ranges (E:E, $C:$C, 2:2) in a formula; quoted text is ignored."""
+    return _WHOLE_LINE.findall(re.sub(r'"[^"]*"', '""', str(formula or "")).upper())
 
 
 def _col_letter(index: int) -> str:
@@ -144,3 +150,81 @@ def compute_expected(plan: dict, sheets_data: list[dict]) -> tuple[dict, dict, l
                 continue
             expected.setdefault(sheet, {})[a1] = _to_python(v)
     return plan, expected, errors
+
+
+_CRITERIA_CALL = re.compile(
+    r"\b(COUNTIFS?|SUMIFS?|AVERAGEIFS?|MAXIFS|MINIFS|VLOOKUP|XLOOKUP|MATCH)\s*\(([^)]*)\)", re.IGNORECASE
+)
+_STEP_PREFIX = re.compile(r"^step (\d+):")
+
+
+def _is_number(s: str) -> bool:
+    try:
+        float(s)
+        return True
+    except ValueError:
+        return False
+
+
+def _step_literals(formula: str) -> list[tuple[str, str | None]]:
+    """(criterion, column of the range before it) for quoted criteria inside
+    COUNTIF/SUMIF/.../VLOOKUP/MATCH calls that must match a data value."""
+    out = []
+    for m in _CRITERIA_CALL.finditer(formula):
+        args = m.group(2)
+        for q in re.finditer(r'"([^"]*)"', args):
+            s = q.group(1).strip()
+            if not s or s[0] in "<>=" or "*" in s or "?" in s or _is_number(s):
+                continue
+            cols = re.findall(r"\$?([A-Z]+)\$?\d*:", args[: q.start()].upper())
+            out.append((s, cols[-1] if cols else None))
+    return out
+
+
+def check_sheet_steps(plan: dict, sheets_data: list[dict], sheet_name: str) -> list[str]:
+    """Problems with the steps on one sheet: formula errors, quoted criteria that are not
+    in the data, and criteria steps whose every expected value is 0."""
+    plan_with_cells, expected, errors = compute_expected(plan, sheets_data)
+    steps = plan_with_cells.get("steps", [])
+    first = (plan.get("sheets") or [{}])[0].get("name", "")
+    on_sheet = {i for i, s in enumerate(steps) if (s.get("sheet") or first) == sheet_name}
+
+    problems = []
+    for e in errors:
+        m = _STEP_PREFIX.match(e)
+        if m and int(m.group(1)) - 1 in on_sheet:
+            problems.append(e)
+
+    # Data values (rows 2+) of every sheet, with their column letter for the message.
+    seen: dict[str, str] = {}
+    by_col: dict[tuple[str, str], list[str]] = {}
+    for s in sheets_data:
+        for a1, v in s.get("cells", {}).items():
+            m = _A1.match(a1.upper())
+            if not m or int(m.group(2)) < 2 or v is None or v == "":
+                continue
+            text = str(v).strip()
+            seen.setdefault(text.lower(), m.group(1))
+            vals = by_col.setdefault((s.get("name", ""), m.group(1)), [])
+            if text not in vals:
+                vals.append(text)
+
+    for i in sorted(on_sheet):
+        formula = str(steps[i].get("formula") or "")
+        for ref in whole_line_refs(formula):
+            col = ref.split(":")[0].lstrip("$")
+            if col.isalpha():
+                problems.append(f"step {i + 1}: whole-column range {ref}; use a bounded range such as {col}2:{col}<last data row>")
+            else:
+                problems.append(f"step {i + 1}: whole-row range {ref}; use a bounded range such as A{col}:<last column>{col}")
+        for lit, col in _step_literals(formula):
+            if lit.lower() in seen:
+                continue
+            sample = next((v for (sh, c), v in by_col.items() if c == col and sh == sheet_name), None) if col else None
+            hint = f" (seen in column {col}: {', '.join(sample[:5])}, ...)" if sample else ""
+            problems.append(f'step {i + 1}: criterion "{lit}" is not in the data{hint}')
+        if _CRITERIA_CALL.search(formula):
+            vals = [expected.get(steps[i].get("sheet") or first, {}).get(a1) for a1 in steps[i].get("cells", [])]
+            if vals and all(v in (0, "", False) for v in vals):
+                problems.append(f"step {i + 1}: every expected value is 0")
+    return problems

@@ -7,6 +7,7 @@ import re
 import time
 from typing import Any, Optional
 
+import numpy as np  # dependency of formulas
 from base import BaseStructuredAgent, BaseAgent
 from modules.data_generator.agents.data_generator import generate_with_tracing
 from modules.exercise_generator.prompts.exercise_planner import (
@@ -18,7 +19,7 @@ from modules.exercise_generator.prompts.exercise_planner import (
     opening_message_task_prompt,
 )
 from modules.ai_chatbot_tutor.formula_guard import leaks_formula
-from modules.exercise_generator.expected import compute_expected, template_for_sheet
+from modules.exercise_generator.expected import check_sheet_steps, compute_expected, template_for_sheet, whole_line_refs
 from modules.exercise_generator.schemas import (
     ExercisePlan,
     JudgeQualityResult,
@@ -97,6 +98,34 @@ def _col_index_to_letter(index: int) -> str:
     return result
 
 
+def _gate_inputs(needed, cells_upper: dict) -> dict:
+    """Inputs for a compiled formula: single cells as today, ranges ("F2:H9") as a 2D grid (B-P902b-4)."""
+    import schedula  # type: ignore[import]  # dependency of formulas
+
+    inputs = {}
+    for addr in needed:
+        if addr in cells_upper:
+            inputs[addr] = [[cells_upper[addr]]]
+            continue
+        m = re.match(r'^([A-Z]+)([0-9]+):([A-Z]+)([0-9]+)$', addr)
+        if not m:
+            continue
+        c1, c2 = _col_letter_to_index(m.group(1)), _col_letter_to_index(m.group(3))
+        r1, r2 = int(m.group(2)), int(m.group(4))
+        # np.array, not a nested list: INDEX over a plain list gives #VALUE! (B-P904-4)
+        inputs[addr] = np.array([[cells_upper.get(f"{_col_index_to_letter(c)}{r}", schedula.EMPTY)
+                                  for c in range(c1, c2 + 1)] for r in range(r1, r2 + 1)], dtype=object)
+    return inputs
+
+
+def _col_letter_to_index(letters: str) -> int:
+    """'A' -> 0, 'AA' -> 26."""
+    n = 0
+    for ch in letters:
+        n = n * 26 + ord(ch) - ord('A') + 1
+    return n - 1
+
+
 def _check_solvability(sheet_plan_dict: dict, sheet_data_dict: dict) -> tuple[bool, str]:
     """
     Check that expected_formula_template gives a valid result (finite number or text, no
@@ -161,6 +190,10 @@ def _check_solvability(sheet_plan_dict: dict, sheet_data_dict: dict) -> tuple[bo
             target_cell = lhs_subst
             formula_str = "=" + rhs_subst
 
+            whole = whole_line_refs(rhs)
+            if whole:
+                return (False, f"Structural: formula '{formula_str}' uses whole-column range {whole[0]}; use a bounded range over the data rows")
+
             # Check if target_cell is in a student-fill column
             # Extract the column letter(s) from the target cell address
             m = re.match(r'^([A-Z]+)([0-9]+)$', target_cell)
@@ -193,9 +226,11 @@ def _check_solvability(sheet_plan_dict: dict, sheet_data_dict: dict) -> tuple[bo
                 func = parser.ast(formula_str)[1].compile()
                 # Only pass the inputs the compiled function actually needs
                 needed = set(func.inputs.keys())
-                inputs = {addr: [[cells_upper[addr]]] for addr in needed if addr in cells_upper}
+                inputs = _gate_inputs(needed, cells_upper)
                 result = func(**inputs)
-                value = result.tolist()[0][0]
+                value = np.asarray(result, dtype=object).ravel()[0]  # SUM etc. give a scalar (B-P904-4)
+                if hasattr(value, "item"):  # numpy scalar, e.g. MATCH gives np.int64
+                    value = value.item()
             except Exception as e:
                 return (False, f"Evaluation: formula '{formula_str}' in cell '{target_cell}' (row {row}) raised exception: {e!r}")
 
@@ -206,6 +241,12 @@ def _check_solvability(sheet_plan_dict: dict, sheet_data_dict: dict) -> tuple[bo
                 return (False, f"Evaluation: formula '{formula_str}' in cell '{target_cell}' (row {row}) returned an error or invalid result: {value!r}")
 
     return (True, "")
+
+
+def _reads_sheet(formula: str, sheet_name: str) -> bool:
+    """True when the formula references sheet_name (Name! or 'Name'!)."""
+    name = sheet_name.lower()
+    return f"{name}!" in formula.lower() or f"{name}'!" in formula.lower()
 
 
 def _build_data_request(plan: ExercisePlan, sheet_plan: dict, prev_sheets_data: list[dict], retry_reason: str = "") -> dict:
@@ -226,6 +267,13 @@ def _build_data_request(plan: ExercisePlan, sheet_plan: dict, prev_sheets_data: 
         context_parts.append(f"Fill these columns with realistic data: {prefilled}")
     if student_fills:
         context_parts.append(f"Leave these columns EMPTY (students will fill them): {student_fills}")
+
+    first_sheet = plan.sheets[0].name if plan.sheets else ""
+    # Own steps, plus steps on other sheets that read this one (B-P907-2)
+    step_formulas = [st.formula for st in plan.steps if st.formula and (
+        (st.sheet or first_sheet) == sheet_plan["name"] or _reads_sheet(st.formula, sheet_plan["name"]))]
+    if step_formulas:
+        context_parts.append(f"Students will use these formulas; make sure every quoted value appears in the data exactly: {step_formulas}")
 
     # Tell the generator about off-grid constant cells so it emits them in the A1 cell-map.
     # Without this, the generator never knows that $H$2 should hold a numeric value.
@@ -346,6 +394,13 @@ def start_exercise_with_llm(
                     raise
 
         exercise_plan = _run_planner()
+        unbounded = [r for st in exercise_plan.steps for r in whole_line_refs(st.formula)]
+        if unbounded:
+            logger.warning("EXERCISE plan uses whole-column/row ranges %s; re-planning once", unbounded)
+            exercise_plan = _run_planner(extra_ctx=(
+                f"Previous plan used whole-column or whole-row ranges ({', '.join(unbounded)}). "
+                f"Use bounded ranges over the data rows like E2:E{exercise_plan.row_count + 1}, never E:E or 2:2."
+            ))
         logger.info("EXERCISE plan created: difficulty=%s, sheets=%d, rows=%d", exercise_plan.difficulty, len(exercise_plan.sheets), exercise_plan.row_count)
 
         # --- Step 2 & 3 & 4: Generate Data + Judge Quality + Solvability Gate ---
@@ -364,13 +419,18 @@ def start_exercise_with_llm(
             trigger_replan = False
             replan_reason = ""
 
-            for sheet_plan in exercise_plan.sheets:
+            first_sheet = exercise_plan.sheets[0].name if exercise_plan.sheets else ""
+            # Reference sheets first, so a step that looks one up can be checked (B-P904-3); stable sort.
+            for sheet_plan in sorted(exercise_plan.sheets, key=lambda sp: bool(sp.student_fills) or any(
+                    (st.sheet or first_sheet) == sp.name for st in exercise_plan.steps)):
                 sheet_dict = sheet_plan.model_dump() if hasattr(sheet_plan, "model_dump") else dict(sheet_plan)
                 student_fills = sheet_dict.get("student_fills", [])
 
-                # Skip sheets with no student_fills — generate data but skip judge + solvability
-                if not student_fills:
-                    logger.info("EXERCISE sheet '%s' has no student_fills — generating data, skipping judge+solvability", sheet_dict["name"])
+                owns_steps = any((st.sheet or first_sheet) == sheet_dict["name"] for st in exercise_plan.steps)
+
+                # Skip reference sheets (no student_fills, no steps) — generate data but skip judge + solvability
+                if not student_fills and not owns_steps:
+                    logger.info("EXERCISE sheet '%s' has no student_fills or steps — generating data, skipping judge+solvability", sheet_dict["name"])
                     data_request = _build_data_request(exercise_plan, sheet_dict, all_sheets_data, "")
                     step_label = f"step_2_data_{sheet_dict['name']}_nojudge"
                     try:
@@ -466,6 +526,59 @@ def start_exercise_with_llm(
                             retry_reason = f"SOLVABILITY FAILURE: {error_msg}. Regenerate the data so every step formula gives a valid result (no errors) on every row."
                             continue
 
+                    # Step checks: no formula errors, quoted criteria exist in the data, no all-zero answers
+                    problems = check_sheet_steps(
+                        exercise_plan.model_dump(), all_sheets_data + [{**sheet_data, "name": sheet_dict["name"]}], sheet_dict["name"]
+                    )
+                    if problems:
+                        sheet_attempts.append({"attempt": attempt + 1, "passed": False, "reason": "; ".join(problems), "fix_instruction": ""})
+                        retry_reason = "STEP CHECK FAILURE: " + "; ".join(problems) + ". Regenerate the data so every quoted criterion appears exactly in the data and each step gives a non-zero answer."
+                        logger.warning("EXERCISE step check FAILED for sheet '%s' (attempt %d): %s", sheet_dict["name"], attempt + 1, "; ".join(problems))
+                        # A criterion missing from a reference sheet can only be fixed by regenerating that sheet (B-P907-2)
+                        if any("is not in the data" in p for p in problems):
+                            step_formulas = [st.formula for st in exercise_plan.steps if st.formula and (st.sheet or first_sheet) == sheet_dict["name"]]
+                            regenerated = False
+                            for i, ref in enumerate(all_sheets_data):
+                                ref_plan = next((sp for sp in exercise_plan.sheets if sp.name == ref["name"]), None)
+                                if ref_plan is None or ref_plan.student_fills or any((st.sheet or first_sheet) == ref_plan.name for st in exercise_plan.steps):
+                                    continue
+                                if not any(_reads_sheet(f, ref_plan.name) for f in step_formulas):
+                                    continue
+                                others = [s for s in all_sheets_data if s["name"] != ref_plan.name]
+                                ref_request = _build_data_request(exercise_plan, ref_plan.model_dump(), others,
+                                    "STEP CHECK FAILURE: " + "; ".join(problems) + ". Formulas on other sheets read this sheet; every quoted value in them must appear exactly in this sheet's data.")
+                                try:
+                                    with trace.span("SyntheticDataGenerator", f"step_2_data_{ref_plan.name}_regen_{attempt + 1}") as rec:
+                                        ref_data = generate_with_tracing(
+                                            data_llm,
+                                            user_request=ref_request["user_request"],
+                                            row_count=ref_request["row_count"],
+                                            columns=ref_request["columns"],
+                                            constraints=ref_request["constraints"],
+                                            recorder=rec,
+                                        )
+                                except Exception as e:
+                                    logger.warning("EXERCISE regenerating reference sheet '%s' FAILED, keeping old data: %s", ref_plan.name, e)
+                                    continue
+                                ref_data.update(name=ref_plan.name, quality_passed=True, quality_reason="")
+                                all_sheets_data[i] = ref_data
+                                regenerated = True
+                                logger.info("EXERCISE regenerated reference sheet '%s' for '%s' (attempt %d)", ref_plan.name, sheet_dict["name"], attempt + 1)
+                                for r in quality_records:
+                                    if r["name"] == ref_plan.name:
+                                        r["attempts"].append({"attempt": attempt + 1, "regenerated_for": sheet_dict["name"], "reason": "; ".join(problems)})
+                            if regenerated:
+                                problems = check_sheet_steps(
+                                    exercise_plan.model_dump(), all_sheets_data + [{**sheet_data, "name": sheet_dict["name"]}], sheet_dict["name"]
+                                )
+                                if not problems:
+                                    logger.info("EXERCISE step check PASSED after regenerating reference sheet(s) for '%s' (attempt %d)", sheet_dict["name"], attempt + 1)
+                                    final_passed = True
+                                    break
+                                sheet_attempts.append({"attempt": attempt + 1, "passed": False, "reason": "; ".join(problems), "fix_instruction": ""})
+                                retry_reason = "STEP CHECK FAILURE: " + "; ".join(problems) + ". Regenerate the data so every quoted criterion appears exactly in the data and each step gives a non-zero answer."
+                        continue
+
                     # All checks passed
                     logger.info("EXERCISE solvability check PASSED for sheet '%s' (attempt %d)", sheet_dict["name"], attempt + 1)
                     final_passed = True
@@ -500,6 +613,9 @@ def start_exercise_with_llm(
                 # Either no replan needed, or we've exhausted re-plan attempts
                 break
 
+        # Back to plan order, so the student sheet stays the first tab
+        plan_order = [sp.name for sp in exercise_plan.sheets]
+        all_sheets_data.sort(key=lambda s: plan_order.index(s["name"]))
         # Combine into single spreadsheet_data payload
         spreadsheet_data = {"sheets": all_sheets_data}
 
@@ -542,21 +658,26 @@ def start_exercise_with_llm(
             "columns_summary": columns_summary,
             "constants_summary": constants_summary,
         }
-        with trace.span("OpeningMessageGenerator", "step_4_opening_msg") as rec:
-            messages = msg_gen._build_messages(msg_input, task_prompt=opening_message_task_prompt)
-            rec.set_input(messages)
-            ai_response = msg_gen._model.invoke(messages)
-            rec.set_response(ai_response)
-            tutor_message = str(preprocess_response(
-                {"messages": [ai_response]}, only_text=True, exclude_think=True, json_output=False
-            ))
-            rec.set_parsed(tutor_message)
+        plain_opener = f"{exercise_plan.scenario}\n\nStart with step 1 in the list on the right."
+        try:
+            with trace.span("OpeningMessageGenerator", "step_4_opening_msg") as rec:
+                messages = msg_gen._build_messages(msg_input, task_prompt=opening_message_task_prompt)
+                rec.set_input(messages)
+                ai_response = msg_gen._model.invoke(messages)
+                rec.set_response(ai_response)
+                tutor_message = str(preprocess_response(
+                    {"messages": [ai_response]}, only_text=True, exclude_think=True, json_output=False
+                ))
+                rec.set_parsed(tutor_message)
+        except Exception as e:  # the exercise is ready; don't fail it over the opener (B-P904-5)
+            logger.warning("EXERCISE opening message FAILED (%s); using a plain opener", e)
+            tutor_message = plain_opener
         # The opening message sees the whole plan: never let it give away a step's formula.
         for st in exercise_plan.steps:
             row = re.sub(r"^[A-Z]+", "", st.cells[0]) if st.cells else "2"
             if leaks_formula(tutor_message, st.formula.replace("{row}", row)):
                 logger.warning("EXERCISE opening message leaked a step formula; using a plain opener")
-                tutor_message = f"{exercise_plan.scenario}\n\nStart with step 1 in the list on the right."
+                tutor_message = plain_opener
                 break
 
     logger.info("EXERCISE chain complete (%.1fs)", time.time() - chain_start)

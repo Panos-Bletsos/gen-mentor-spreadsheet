@@ -75,14 +75,25 @@ def edits_to_events(raw_edits: list) -> list[dict]:
 
 
 def step_map(result: Mapping | None) -> list[dict]:
-    """exercise_ready payload: [{index, sheet, cells, goal}]; a "" sheet = first sheet (as step_check)."""
+    """exercise_ready payload: [{index, sheet, cells, goal, formula, expected, hint, explanation}].
+
+    A "" sheet = first sheet (as step_check). `formula` is the raw template ({row} kept);
+    `expected` maps each step cell to its expected value (None if the generator gave none).
+    """
     result = result or {}
     plan = result.get("exercise_plan") or {}
     sheets = (result.get("spreadsheet_data") or {}).get("sheets") or []
-    first = next(iter(result.get("expected_values") or {}), "") or (sheets[0].get("name", "") if sheets else "")
-    return [{"index": i, "sheet": s.get("sheet") or first, "cells": list(s.get("cells") or []),
-             "goal": s.get("goal", "")}
-            for i, s in enumerate(plan.get("steps") or [])]
+    values = result.get("expected_values") or {}
+    first = next(iter(values), "") or (sheets[0].get("name", "") if sheets else "")
+    out = []
+    for i, s in enumerate(plan.get("steps") or []):
+        sheet = s.get("sheet") or first
+        cells = list(s.get("cells") or [])
+        ev = values.get(sheet) or {}
+        out.append({"index": i, "sheet": sheet, "cells": cells, "goal": s.get("goal", ""),
+                    "formula": s.get("formula", ""), "expected": {c: ev.get(c) for c in cells},
+                    "hint": s.get("hint", ""), "explanation": s.get("explanation", "")})
+    return out
 
 
 def collect_quiz_answers(quiz_data: dict, state: Mapping) -> list[dict]:

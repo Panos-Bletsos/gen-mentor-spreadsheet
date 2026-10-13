@@ -8,7 +8,7 @@ import streamlit.components.v1 as components
 import urllib.parse as urlparse
 from components.time_tracking import track_session_learning_start_time
 from utils.request_api import draft_knowledge_points, explore_knowledge_points, generate_document_quizzes, integrate_learning_document, update_learner_profile
-from utils.format import prepare_markdown_document
+from utils.format import document_stats, md_text, prepare_markdown_document
 from utils.state import get_current_session_uid, mark_lesson_done, save_persistent_state
 from utils.event_log import collect_quiz_answers, log_event
 from components.chatbot import render_chatbot
@@ -117,15 +117,15 @@ def render_session_details(goal):
             mark_lesson_done(st.session_state["current_lesson"]["id"])  # writes the lesson_done line
             st.switch_page("pages/lessons.py")
 
-    st.write(f"# {session_info['id']}")
-    st.write(f"# {session_info['title']}")
+    st.write(f"# {md_text(session_info['id'])}")
+    st.write(f"# {md_text(session_info['title'])}")
 
     with st.container(border=True):
-        st.info(session_info["abstract"])
+        st.info(md_text(session_info["abstract"]))
         associated_skills = session_info["associated_skills"]
         st.write("**Associated Skills:**")
         for i, skill_name in enumerate(associated_skills):
-            st.write(f"- {skill_name}")
+            st.write(f"- {md_text(skill_name)}")
 
 def render_content_preparation(goal):
     selected_sid = st.session_state["selected_session_id"]
@@ -135,6 +135,7 @@ def render_content_preparation(goal):
         st.warning("Using mock data for knowledge document.")
         file_path = "./assets/data_example/knowledge_document.json"
         learning_content = load_knowledge_point_content(file_path)
+        log_event("document_ready", **document_stats((learning_content or {}).get("document")))  # plan 07/13
         st.session_state["document_caches"][session_uid] = learning_content
         try:
             save_persistent_state()
@@ -142,12 +143,17 @@ def render_content_preparation(goal):
             pass
         return learning_content
 
-    with st.spinner("Stage 1/4 - Exploring knowledge Points..."):
-        knowledge_points = explore_knowledge_points(
-            goal["learner_profile"],
-            goal["learning_path"],
-            learning_session,
-        )
+    # Stage results survive a Streamlit rerun mid-pipeline (B-P904-2), so a rerun or a
+    # retry after an error resumes at the stage that has not finished yet.
+    stages = st.session_state.setdefault("_doc_stages", {}).setdefault(session_uid, {})
+    if stages.get("kp") is None:
+        with st.spinner("Stage 1/4 - Exploring knowledge Points..."):
+            stages["kp"] = explore_knowledge_points(
+                goal["learner_profile"],
+                goal["learning_path"],
+                learning_session,
+            )
+    knowledge_points = stages["kp"]
     if knowledge_points is None:
         st.error("Failed to explore knowledge points.")
         return
@@ -156,46 +162,62 @@ def render_content_preparation(goal):
         with st.expander("View Explored Knowledge Points", expanded=False):
             for kp in knowledge_points:
                 st.write(f"- {kp['name']} (`{kp['type']}`)")
-    with st.spinner("Stage 2/4 - Drafting knowledge points..."):
-        knowledge_drafts = draft_knowledge_points(
-            goal["learner_profile"],
-            goal["learning_path"],
-            learning_session,
-            knowledge_points,
-            use_search=use_search,
-            allow_parallel=True,
-        )
+    if stages.get("drafts") is None:
+        with st.spinner("Stage 2/4 - Drafting knowledge points..."):
+            stages["drafts"] = draft_knowledge_points(
+                goal["learner_profile"],
+                goal["learning_path"],
+                learning_session,
+                knowledge_points,
+                use_search=use_search,
+                allow_parallel=True,
+            )
+    knowledge_drafts = stages["drafts"]
     if knowledge_drafts is None:
         st.error("Failed to draft knowledge points.")
         return
     st.success("Stage 2/4 📝 Knowledge points drafted successfully.")
-    with st.spinner("Stage 3/4 - Integrating knowledge document..."):
-        document_structure = integrate_learning_document(
-            goal["learner_profile"],
-            goal["learning_path"],
-            learning_session,
-            knowledge_points,
-            knowledge_drafts,
-            output_markdown=False,
-        )
-        learning_document = prepare_markdown_document(document_structure, knowledge_points, knowledge_drafts)
+    if stages.get("doc") is None:
+        with st.spinner("Stage 3/4 - Integrating knowledge document..."):
+            document_structure = integrate_learning_document(
+                goal["learner_profile"],
+                goal["learning_path"],
+                learning_session,
+                knowledge_points,
+                knowledge_drafts,
+                output_markdown=False,
+            )
+            if document_structure is None:
+                st.error("Failed to integrate knowledge document.")
+                return
+            stages["doc"] = prepare_markdown_document(document_structure, knowledge_points, knowledge_drafts)
+    learning_document = stages["doc"]
     if learning_document is None:
         st.error("Failed to integrate knowledge document.")
         return
     st.success("Stage 3/4 📚 Knowledge document integrated successfully.")
     learning_content = {"document": learning_document}
-    with st.spinner("Stage 4/4 - Generating document quizzes..."):
-        quizzes = generate_document_quizzes(
-            goal["learner_profile"],
-            learning_document,
-            single_choice_count=3,
-            multiple_choice_count=1,
-            true_false_count=1,
-            short_answer_count=1,
-        )
+    if stages.get("quizzes") is None:
+        with st.spinner("Stage 4/4 - Generating document quizzes..."):
+            stages["quizzes"] = generate_document_quizzes(
+                goal["learner_profile"],
+                learning_document,
+                single_choice_count=3,
+                multiple_choice_count=1,
+                true_false_count=1,
+                short_answer_count=1,
+            )
+    quizzes = stages["quizzes"]
+    if quizzes is None:
+        st.error("Failed to generate quizzes.")
+        return
     learning_content["quizzes"] = quizzes
     st.success("Stage 4/4 🎯 Document quizzes generated successfully.")
+    # Plan 07 (Q-C): Text lesson time starts when the reading text is ready. Once per lesson:
+    # after this line the page always takes the cached branch.
+    log_event("document_ready", **document_stats(learning_document))  # plan 13: text length
     st.session_state["document_caches"][session_uid] = learning_content
+    st.session_state["_doc_stages"].pop(session_uid, None)
     try:
         save_persistent_state()
     except Exception:
@@ -264,7 +286,7 @@ def render_document_content_by_section(document):
             save_persistent_state()
         except Exception:
             pass
-    st.markdown(section_documents[current_page])
+    st.markdown(md_text(section_documents[current_page]))
 
     st.sidebar.header("Document Structure")
     curr_l2 = 0
@@ -279,14 +301,14 @@ def render_document_content_by_section(document):
             page_idx_counter += 1
             curr_l2 += 1
             curr_l3 = 0
-            if st.sidebar.button(f"{curr_l2}. {title_txt}", key=f"toc_l2_{page_idx_counter}", type="primary" if page_idx_counter == current_page else "secondary"):
+            if st.sidebar.button(f"{curr_l2}. {md_text(title_txt)}", key=f"toc_l2_{page_idx_counter}", type="primary" if page_idx_counter == current_page else "secondary"):
                 st.session_state.setdefault("current_page", {})[page_key] = page_idx_counter
                 st.rerun()
             st.sidebar.markdown("")
 
         elif level_len == 3 and page_idx_counter >= 0:
             curr_l3 += 1
-            st.sidebar.markdown(f"&nbsp;&nbsp;&nbsp;[{curr_l2}.{curr_l3}. {title_txt}](#{title_txt.lower().replace(' ', '-').replace('，','').replace('。','')})", unsafe_allow_html=True)
+            st.sidebar.markdown(f"&nbsp;&nbsp;&nbsp;[{curr_l2}.{curr_l3}. {md_text(title_txt)}](#{title_txt.lower().replace('$', '').replace(' ', '-').replace('，','').replace('。','')})", unsafe_allow_html=True)
 
     col_prev, col_center, col_next= st.columns([1, 4, 1])
     if current_page > 0:
@@ -337,15 +359,15 @@ def render_document_content_by_document(document):
         if section["level"] == 2:
             curr_level_2_idx += 1
             curr_level_3_idx = 0
-            sidebar_content += f"[**{curr_level_2_idx}. {section['title']}**](#{anchor})\n"
+            sidebar_content += f"[**{curr_level_2_idx}. {md_text(section['title'])}**](#{anchor})\n"
         elif section["level"] == 3:
             curr_level_3_idx += 1
-            sidebar_content += f"> [{curr_level_2_idx}.{curr_level_3_idx}. {section['title']}](#{anchor})\n\n"
+            sidebar_content += f"> [{curr_level_2_idx}.{curr_level_3_idx}. {md_text(section['title'])}](#{anchor})\n\n"
 
     st.sidebar.header("Document Structure")
     st.sidebar.markdown(sidebar_content)
 
-    st.markdown(document)
+    st.markdown(md_text(document))
 
     for section in sections:
         anchor = section["title"].replace(" ", "").replace("，", "").replace("。", "")
@@ -355,8 +377,8 @@ def render_document_content_by_document(document):
 def render_questions(quiz_data):
     st.subheader("💡 Test Your Knowledge")
     for i, q in enumerate(quiz_data['single_choice_questions']):
-        st.write(f"**{i+1}. {q['question']}**")
-        selected_option = st.radio("Options", q['options'], key=f"single_{i}", index=None, label_visibility="hidden")
+        st.write(f"**{i+1}. {md_text(q['question'])}**")
+        selected_option = st.radio("Options", q['options'], format_func=md_text, key=f"single_{i}", index=None, label_visibility="hidden")
         if selected_option is not None:
             correct_option_idx = q['correct_option']
             correct_option = q['options'][correct_option_idx]
@@ -365,14 +387,14 @@ def render_questions(quiz_data):
             else:
                 st.error("Incorrect.")
             with st.expander("Explanation", expanded=True, icon=":material/info:"):
-                st.write(q['explanation'])
+                st.write(md_text(q['explanation']))
 
     for i, q in enumerate(quiz_data['multiple_choice_questions']):
-        st.write(f"**{len(quiz_data['single_choice_questions']) + i + 1}. {q['question']}**")
+        st.write(f"**{len(quiz_data['single_choice_questions']) + i + 1}. {md_text(q['question'])}**")
         
         selected_options = []
         for j, option in enumerate(q['options']):
-            if st.checkbox(option, key=f"multi_{i}_option_{j}"):
+            if st.checkbox(md_text(option), key=f"multi_{i}_option_{j}"):
                 selected_options.append(option)
 
         if st.button("Submit", key=f"multi_submit_{i}"):
@@ -382,10 +404,10 @@ def render_questions(quiz_data):
             else:
                 st.error("Some options are incorrect.")
             with st.expander("Explanation", expanded=False):
-                st.write(q['explanation'])
+                st.write(md_text(q['explanation']))
 
     for i, q in enumerate(quiz_data['true_false_questions']):
-        st.write(f"**{len(quiz_data['single_choice_questions']) + len(quiz_data['multiple_choice_questions']) + i + 1}. {q['question']}**")
+        st.write(f"**{len(quiz_data['single_choice_questions']) + len(quiz_data['multiple_choice_questions']) + i + 1}. {md_text(q['question'])}**")
         selected_answer = st.radio("True or False?", ["True", "False"], key=f"tf_{i}", label_visibility="hidden", index=None)
         correct_answer = "True" if q['correct_answer'] else "False"
         if selected_answer:
@@ -394,7 +416,7 @@ def render_questions(quiz_data):
             else:
                 st.error("Incorrect.")
             with st.expander("Explanation", expanded=False):
-                st.write(q['explanation'])
+                st.write(md_text(q['explanation']))
 
 def render_content_feedback_form(goal):
     st.header("🌟 Value Your Feedback!") 

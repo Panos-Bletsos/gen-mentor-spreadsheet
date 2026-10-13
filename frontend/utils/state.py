@@ -45,14 +45,29 @@ PERSIST_KEYS = [
     "cell_results",
     "answered_steps",
     "hinted_steps",
+    "solved_steps",
+    "check_history",
+    "exercise_finished",
     "active_highlights",
+    "exercise_regenerated_from",
 ]
 
 # Per-exercise step state (D-07..D-09). Persisted, so a reload keeps hints, answers and ticks;
 # reset whenever a new exercise starts (lessons._open_lesson, exercise.render_loading).
 STEP_STATE_RESET = {
     "current_step_index": 0, "cell_results": {}, "answered_steps": [], "hinted_steps": [],
-    "active_highlights": None,
+    "solved_steps": [], "active_highlights": None,
+    "check_history": [], "exercise_finished": False,  # plan 12: step_checked history, closed after Finish
+}
+
+# Exercise keys cleared when a new Doing lesson starts (one exercise per lesson, D-07)
+# or when "Get a new exercise" replaces one that failed the quality check (plan 05).
+EXERCISE_RESET = {
+    "exercise_messages": [], "exercise_plan": None, "exercise_id": None, "exercise_topic": None,
+    "_snapshot_nonce": 0, "_last_snapshot_nonce": -1, "_last_sheet_snapshot": {},
+    "_pending_tutor_action": None, "_snapshot_wait_count": 0,
+    "_last_selection": None, "_check_feedback": None, "exercise_regenerated_from": None,
+    **STEP_STATE_RESET,
 }
 
 

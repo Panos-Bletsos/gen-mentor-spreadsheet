@@ -10,6 +10,11 @@ load_dotenv(override=True)
 
 logger = logging.getLogger(__name__)
 
+# Without these, langchain_openai passes timeout=None and a stalled call waits forever.
+# 90 s is above the longest real call (~57 s); a stall costs at most ~3 x 90 s.
+LLM_TIMEOUT_S = 90
+LLM_MAX_RETRIES = 2
+
 
 class LLMFactory:
 
@@ -53,6 +58,10 @@ class LLMFactory:
             config_kwargs["api_key"] = api_key
         elif base_url is not None and model_provider == "openai":
             config_kwargs["api_key"] = "synthetic-key-for-vllm"
+
+        if model_provider == "openai":
+            config_kwargs.setdefault("timeout", LLM_TIMEOUT_S)
+            config_kwargs.setdefault("max_retries", LLM_MAX_RETRIES)
 
         # Reasoning requires the OpenAI Responses API, not Chat Completions.
         # Use the `reasoning` dict (not `reasoning_effort`) so summaries are returned.

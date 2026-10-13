@@ -108,9 +108,17 @@ def test_check_my_work_shows_step_feedback(sandbox, monkeypatch):
     assert not at.exception
     assert "All steps done." in [t.value for t in at.toast]
     assert [s.value for s in at.success] == ["All steps done."]
+    assert not at.session_state["lessons_done"].get("L1")          # plan 12: done only at Finish
+    types = [json.loads(line)["type"] for line in events.read_text().splitlines()]
+    assert "lesson_done" not in types
+
+    import utils.request_api as api
+    monkeypatch.setattr(api, "chat_with_tutor_exercise", lambda *a, **kw: {"response": "Well done.", "tool_calls": []})
+    _click(at, "Finish Exercise")
+    assert not at.exception
     assert at.session_state["lessons_done"]["L1"] is True
     types = [json.loads(line)["type"] for line in events.read_text().splitlines()]
-    assert "lesson_done" in types
+    assert types.count("lesson_done") == 1
 
 
 def test_lesson_started_has_no_stale_exercise(sandbox, monkeypatch):
@@ -137,6 +145,7 @@ def test_lesson_started_has_no_stale_exercise(sandbox, monkeypatch):
         assert src["hinted_steps"] == [] and src["answered_steps"] == []
         assert src["cell_results"] == {} and src["active_highlights"] is None
         assert src["current_step_index"] == 0
+        assert src["exercise_regenerated_from"] is None
 
 
 def _lines(events):
@@ -161,7 +170,8 @@ def _seed(at):
 def test_exercise_ready_on_generation_resets_step_state(sandbox, monkeypatch):
     _, events = sandbox
     import utils.request_api as api
-    monkeypatch.setattr(api, "start_exercise", lambda **kw: dict(json.loads(json.dumps(PLAN)), tutor_message="hi"))
+    monkeypatch.setattr(api, "start_exercise", lambda **kw: dict(json.loads(json.dumps(PLAN)), tutor_message="hi",
+                                                                quality_summary={"quality_passed": False}))
     monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js({"cd": WRONG}))
     at = _exercise_app()
     at.session_state["current_lesson"] = dict(LESSON)
@@ -178,7 +188,9 @@ def test_exercise_ready_on_generation_resets_step_state(sandbox, monkeypatch):
     assert len(ready) == 1
     r = ready[0]
     assert r["exercise"] == "ex-new" and r["lesson"] == "L1" and r["n_steps"] == 4 and r["step"] == 0
-    assert r["steps"][2] == {"index": 2, "sheet": SHEET, "cells": ["E4"], "goal": "Step goal 2"}
+    assert r["quality_passed"] is False
+    assert r["steps"][2] == {"index": 2, "sheet": SHEET, "cells": ["E4"], "goal": "Step goal 2",
+                             "formula": "=MAX(C2:C7)", "expected": {"E4": 25}, "hint": "h", "explanation": "e"}
 
 
 def test_hint_state_survives_reload(sandbox, monkeypatch):
@@ -207,6 +219,60 @@ def test_hint_state_survives_reload(sandbox, monkeypatch):
     assert sum(e["type"] == "step_solved" for e in lines) == 1      # step 4 not re-logged after reload
     assert not any(e["type"] == "exercise_ready" for e in lines)    # only logged at generation
     assert json.loads(store.read_text())["answered_steps"] == [0]
+
+
+def _step_list(at):
+    return next(m.value for m in at.markdown if "Step goal 0" in m.value).split("  \n")
+
+
+def _solved(events, step):
+    return sum(e["type"] == "step_solved" and e["step"] == step for e in _lines(events))
+
+
+def test_bad_snapshot_does_not_untick_solved_step(sandbox, monkeypatch):
+    """B-P902b-2: a half-loaded snapshot (formula, no value yet) must not un-solve a step."""
+    _, events = sandbox
+    live = {"cd": dict(WRONG, **{"1": RIGHT["1"]})}
+    monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js(live))
+    at = _exercise_app(); _seed(at)
+    at.run(); at.run()
+    _click(at, "Check my work")
+    assert _solved(events, 0) == 1
+
+    live["cd"] = dict(WRONG, **{"1": {"4": {"f": "=SUM(C2:C7)", "v": None}}})
+    _click(at, "Check my work")
+    assert not at.exception
+    assert at.session_state["solved_steps"] == [0]
+    assert at.session_state["current_step_index"] == 1
+    assert _step_list(at)[0].startswith("✓")
+
+    live["cd"] = RIGHT
+    _click(at, "Check my work")
+    _click(at, "Check my work")
+    assert _solved(events, 0) == 1                       # never logged twice
+    assert sum(e["type"] == "lesson_done" for e in _lines(events)) == 0   # no Finish: the lesson stays open (plan 12)
+
+
+def test_answered_step_solved_later_logged_once(sandbox, monkeypatch):
+    """The student types the shown answer: one step_solved after answer_requested; label kept."""
+    _, events = sandbox
+    live = {"cd": WRONG}
+    monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js(live))
+    at = _exercise_app(); _seed(at)
+    at.run(); at.run()
+    _click(at, "Get a hint")
+    _click(at, "Show answer")
+    assert at.session_state["current_step_index"] == 1
+
+    live["cd"] = RIGHT
+    _click(at, "Check my work")
+    _click(at, "Check my work")
+    assert not at.exception
+    types = [e["type"] for e in _lines(events)]
+    assert types.index("answer_requested") < types.index("step_solved")
+    assert [_solved(events, i) for i in range(4)] == [1, 1, 1, 1]
+    assert sum(t == "lesson_done" for t in types) == 0   # no Finish (plan 12)
+    assert _step_list(at)[0].endswith("(answer shown)")
 
 
 def test_iframe_gets_sheet_key_before_univer_js(sandbox, monkeypatch):
@@ -272,3 +338,366 @@ def test_try_again_sends_one_request_per_click(sandbox, monkeypatch):
     next(b for b in at.button if b.label == "Try again").click().run()
     assert len(calls) == 2
     assert at.session_state["exercise_phase"] == "loading"
+
+
+def test_new_exercise_button_only_when_quality_failed(sandbox, monkeypatch):
+    """Plan 05: the button shows only for quality_passed False, and not once the lesson is done."""
+    cases = [({"quality_passed": False}, {}, True), ({"quality_passed": True}, {}, False),
+             (None, {}, False), ({"quality_passed": False}, {"L1": True}, False)]
+    for quality, done, shown in cases:
+        monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js({"cd": WRONG}))
+        at = _exercise_app(); _seed(at)
+        if quality is not None:
+            at.session_state["exercise_plan"]["quality_summary"] = quality
+        at.session_state["lessons_done"] = done
+        at.run(); at.run()
+        assert not at.exception
+        assert any(b.label == "Get a new exercise" for b in at.button) is shown, (quality, done)
+
+
+def test_new_exercise_replaces_broken_one(sandbox, monkeypatch):
+    """Plan 05: a new exercise with the same topic, empty chat and steps; regenerated logged before ready."""
+    _, events = sandbox
+    import streamlit.components.v1 as components
+    import utils.request_api as api
+    from utils.tutor_help import exercise_start_args
+    htmls, calls = [], []
+    monkeypatch.setattr(components, "html", lambda html, **kw: htmls.append(html))
+    new = dict(json.loads(json.dumps(PLAN)), exercise_id="ex-2", tutor_message="hi",
+               quality_summary={"quality_passed": True})
+    monkeypatch.setattr(api, "start_exercise", lambda **kw: calls.append(kw) or json.loads(json.dumps(new)))
+    monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js({"cd": WRONG}))
+    at = _exercise_app(); _seed(at)
+    at.session_state["exercise_plan"]["quality_summary"] = {"quality_passed": False}
+    at.session_state["hinted_steps"] = [0]
+    at.session_state["answered_steps"] = [1]
+    at.session_state["solved_steps"] = [2]
+    at.session_state["exercise_messages"] = [{"role": "assistant", "content": "old"}]
+    at.session_state["_lessons_started"] = ["L1"]
+    at.run(); at.run()
+    _click(at, "Get a new exercise")
+    at.run(); at.run()
+    assert not at.exception
+    assert at.session_state["exercise_phase"] == "exercising"
+    assert at.session_state["exercise_id"] == "ex-2"
+    for k in ("hinted_steps", "answered_steps", "solved_steps"):
+        assert at.session_state[k] == []
+    assert at.session_state["exercise_messages"] == [{"role": "assistant", "content": "hi"}]
+    assert at.session_state["exercise_regenerated_from"] is None
+    topic, extra = exercise_start_args(LESSON)
+    assert len(calls) == 1 and calls[0]["topic"] == topic and calls[0]["extra_context"] == extra
+    lines = _lines(events)
+    types = [e["type"] for e in lines]
+    assert "lesson_started" not in types
+    regen = next(e for e in lines if e["type"] == "exercise_regenerated")
+    assert regen["old_exercise"] == "ex-new" and regen["new_exercise"] == "ex-2"
+    assert regen["exercise"] == "ex-2" and regen["lesson"] == "L1" and regen["condition"] == "Doing"
+    ready = [e for e in lines if e["type"] == "exercise_ready"]
+    assert len(ready) == 1 and ready[0]["exercise"] == "ex-2"
+    assert types.index("exercise_regenerated") < types.index("exercise_ready")
+    assert types.index("new_exercise_requested") < types.index("exercise_regenerated")
+    req = next(e for e in lines if e["type"] == "new_exercise_requested")
+    assert req["t_ms"] <= ready[0]["t_ms"]
+    assert not any(b.label == "Get a new exercise" for b in at.button)
+    assert 'window.__SHEET_KEY__ = "ex-2:0"' in htmls[-1]
+
+
+def test_new_exercise_click_logged_before_generation(sandbox, monkeypatch):
+    """Plan 07: the click is logged at once (wait start for lesson time), also when the generation then fails."""
+    _, events = sandbox
+    import utils.request_api as api
+    monkeypatch.setattr(api, "start_exercise", lambda **kw: None)
+    monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js({"cd": WRONG}))
+    at = _exercise_app(); _seed(at)
+    at.session_state["exercise_plan"]["quality_summary"] = {"quality_passed": False}
+    at.session_state["_lessons_started"] = ["L1"]
+    at.run(); at.run()
+    _click(at, "Get a new exercise")
+    at.run()
+    assert not at.exception
+    lines = _lines(events)
+    req = [e for e in lines if e["type"] == "new_exercise_requested"]
+    assert len(req) == 1, lines
+    r = req[0]
+    assert r["old_exercise"] == "ex-new" and r["exercise"] == "ex-new"
+    assert r["lesson"] == "L1" and r["condition"] == "Doing"
+    assert not any(e["type"] == "exercise_regenerated" for e in lines)
+
+
+# ---------------------------------------------------------------------------
+# Plan 12: step_checked, Finish at any time ends the lesson, closed after Finish
+# ---------------------------------------------------------------------------
+
+def _fake_js_cached(cell_data):
+    """Like _fake_js, but a key keeps the value it first returned, as a real component does."""
+    seen, cache = set(), {}
+
+    def fake(**kw):
+        key = kw["key"]
+        if key not in seen:
+            seen.add(key)
+            return None
+        if key not in cache:
+            snap = {"sheets": {"s1": {"name": SHEET, "cellData": json.loads(json.dumps(cell_data["cd"]))}}}
+            cache[key] = json.dumps({"snapshot": snap, "selection": None, "edits": [], "drain": "d-" + key})
+        return cache[key]
+    return fake
+
+
+def _of(events, kind):
+    return [e for e in _lines(events) if e["type"] == kind]
+
+
+def _btn(at, label):
+    return next((b for b in at.button if b.label == label), None)
+
+
+def _stub_chat(monkeypatch, reply=None, calls=None):
+    import utils.request_api as api
+    reply = reply or {"response": "Well done on the steps you solved. Practise ranges.", "tool_calls": []}
+
+    def fake(*a, **kw):
+        if calls is not None:
+            calls.append(json.loads(json.dumps((a, kw), default=str)))
+        return reply
+    monkeypatch.setattr(api, "chat_with_tutor_exercise", fake)
+
+
+def _start(monkeypatch, live, quality=None):
+    monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js_cached(live))
+    at = _exercise_app(); _seed(at)
+    if quality is not None:
+        at.session_state["exercise_plan"]["quality_summary"] = quality
+    at.run(); at.run()
+    assert not at.exception
+    return at
+
+
+def _reload(store, monkeypatch, live):
+    monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js_cached(live))
+    at = _exercise_app()
+    at.run(); at.run()
+    assert not at.exception
+    return at
+
+
+def _assert_closed(at):
+    assert at.session_state["exercise_finished"] is True
+    assert _btn(at, "Check my work").disabled and _btn(at, "Finish Exercise").disabled
+    assert at.chat_input[0].disabled
+    assert _btn(at, "Get a hint") is None and _btn(at, "Show answer") is None
+    assert not _btn(at, "Back to lessons").disabled
+    assert any("Exercise finished" in c.value for c in at.caption)
+
+
+def _lesson_status(at, n):
+    vals = [m.value for m in at.markdown]
+    i = next(i for i, v in enumerate(vals) if v.startswith(f"**L{n}:"))
+    return vals[i + 2]
+
+
+def _lessons_app(store):
+    at = AppTest.from_file(str(FRONTEND / "pages" / "lessons.py"), default_timeout=30)
+    for k, v in json.loads(store.read_text()).items():
+        at.session_state[k] = v
+    at.run()
+    assert not at.exception
+    return at
+
+
+def test_step_checked_logged_once_per_change(sandbox, monkeypatch):
+    """Also covers test_check_history_survives_reload (merged): a reload logs no new line."""
+    store, events = sandbox
+    live = {"cd": WRONG}
+    at = _start(monkeypatch, live)
+    _click(at, "Check my work")
+    at.run(); at.run()
+    live["cd"] = RIGHT
+    _click(at, "Check my work")
+    live["cd"] = WRONG
+    _click(at, "Check my work")
+    assert not at.exception
+    checks = _of(events, "step_checked")
+    assert [(e["step"], e["status"], e["trigger"]) for e in checks] == [
+        (0, "wrong_value", "auto"), (1, "wrong_value", "auto"), (2, "wrong_value", "auto"), (3, "wrong_range", "auto"),
+        (0, "correct", "button"), (1, "correct", "button"), (2, "correct", "button"), (3, "correct", "button")]
+    assert checks[3]["cells"] == {"E5": "wrong_range"}
+    lines = _lines(events)
+    for i in range(4):
+        c = next(k for k, e in enumerate(lines) if e["type"] == "step_checked" and e["step"] == i and e["status"] == "correct")
+        s = next(k for k, e in enumerate(lines) if e["type"] == "step_solved" and e["step"] == i)
+        assert c < s
+    assert len(at.session_state["check_history"]) == 8
+
+    at2 = _reload(store, monkeypatch, live)                     # reload, same (WRONG) sheet
+    assert len(_of(events, "step_checked")) == 8
+    assert len(at2.session_state["check_history"]) == 8
+
+
+def test_lesson_done_only_after_finish(sandbox, monkeypatch):
+    """Also covers test_finish_requested_logged_at_click (merged)."""
+    store, events = sandbox
+    _stub_chat(monkeypatch)
+    live = {"cd": RIGHT}
+    at = _start(monkeypatch, live)
+    _click(at, "Check my work")
+    assert not _of(events, "lesson_done") and not at.session_state["lessons_done"].get("L1")
+    assert any(c.value == "All steps done. Click Finish Exercise to end the lesson." for c in at.caption)
+    _click(at, "Finish Exercise")
+    assert not at.exception
+    lines = _lines(events)
+    types = [e["type"] for e in lines]
+    assert types.count("lesson_done") == 1 and at.session_state["lessons_done"]["L1"] is True
+    fin = next(k for k, e in enumerate(lines) if e.get("where") == "exercise_finish")
+    assert fin < types.index("lesson_done")
+    req = _of(events, "finish_requested")
+    assert len(req) == 1 and req[0]["exercise"] == "ex-new"
+    assert types.index("finish_requested") < fin
+
+
+def test_finish_with_open_steps_ends_lesson(sandbox, monkeypatch):
+    store, events = sandbox
+    _stub_chat(monkeypatch)
+    at = _start(monkeypatch, {"cd": WRONG})
+    assert not _btn(at, "Finish Exercise").disabled
+    _click(at, "Finish Exercise")
+    assert not at.exception
+    assert len(_of(events, "lesson_done")) == 1 and at.session_state["lessons_done"]["L1"] is True
+    assert at.session_state["exercise_finished"] is True
+    lessons = _lessons_app(store)
+    assert _lesson_status(lessons, 1) == "Done" and _lesson_status(lessons, 2) == "Open"
+
+
+def test_finish_sends_mistake_history(sandbox, monkeypatch):
+    _, events = sandbox
+    calls = []
+    _stub_chat(monkeypatch, calls=calls)
+    live = {"cd": WRONG}
+    at = _start(monkeypatch, live)
+    live["cd"] = RIGHT
+    _click(at, "Check my work")
+    _click(at, "Finish Exercise")
+    assert not at.exception
+    args, kw = calls[-1]
+    sent = args[0][-1]["content"]
+    assert "Step 4 (Step goal 3): solved by the student. Mistakes on the way: wrong range, then fixed." in sent
+    assert kw["lifecycle"] == "exercise_completed"
+    assert not any("[SYSTEM]" in m["content"] for m in at.session_state["exercise_messages"])
+
+
+@pytest.mark.parametrize("case", ["blocked", "empty", "backend_down", "open_formula"])
+def test_finish_bad_reply_falls_back_to_status_summary(sandbox, monkeypatch, case):
+    from utils.tutor_help import BLOCKED_MSG, leaks_formula, step_formula
+    _, events = sandbox
+    reply = {"blocked": {"response": BLOCKED_MSG, "tool_calls": []}, "empty": {"response": "", "tool_calls": []},
+             "backend_down": None,
+             "open_formula": {"response": "Nice start. For step 3 use =MAX(C2:C7).", "tool_calls": []}}[case]
+    import utils.request_api as api
+    monkeypatch.setattr(api, "chat_with_tutor_exercise", lambda *a, **kw: reply)
+    live = {"cd": dict(WRONG, **{"1": RIGHT["1"]}) if case == "open_formula" else WRONG}
+    at = _start(monkeypatch, live)
+    _click(at, "Finish Exercise")
+    assert not at.exception
+    fins = [e for e in _lines(events) if e.get("where") == "exercise_finish"]
+    assert len(fins) == 1 and fins[0]["fallback"] is True
+    text = fins[0]["text"]
+    assert text.startswith("Here is a short summary of your work.")
+    assert at.session_state["exercise_messages"][-1] == {"role": "assistant", "content": text}
+    for s in STEPS:
+        assert not leaks_formula(text, step_formula(s))
+    assert len(_of(events, "lesson_done")) == 1
+    assert at.session_state["exercise_finished"] is True
+
+
+def test_finish_closes_exercise(sandbox, monkeypatch):
+    """Also covers test_closed_exercise_survives_reload (merged)."""
+    store, events = sandbox
+    _stub_chat(monkeypatch)
+    live = {"cd": WRONG}
+    at = _start(monkeypatch, live)
+    _click(at, "Finish Exercise")
+    assert not at.exception
+    fins = [e for e in _lines(events) if e.get("where") == "exercise_finish"]
+    assert len(fins) == 1 and fins[0]["fallback"] is False
+    _assert_closed(at)
+
+    at2 = _reload(store, monkeypatch, live)
+    _assert_closed(at2)
+    assert len([e for e in _lines(events) if e.get("where") == "exercise_finish"]) == 1
+    assert len(_of(events, "lesson_done")) == 1
+
+
+def test_no_step_checked_after_finish(sandbox, monkeypatch):
+    store, events = sandbox
+    _stub_chat(monkeypatch)
+    live = {"cd": WRONG}
+    at = _start(monkeypatch, live)
+    _click(at, "Finish Exercise")
+    before = len(_of(events, "step_checked"))
+    history = json.loads(json.dumps(at.session_state["check_history"]))
+    live["cd"] = RIGHT
+    at.session_state["_snapshot_nonce"] = at.session_state["_snapshot_nonce"] + 1   # a fresh live value
+    at.run(); at.run()
+    at2 = _reload(store, monkeypatch, live)
+    assert not at.exception and not at2.exception
+    assert len(_of(events, "step_checked")) == before
+    assert not _of(events, "step_solved")
+    assert at2.session_state["check_history"] == history
+    assert at.session_state["check_history"] == history
+
+
+def test_new_exercise_button_hidden_after_finish(sandbox, monkeypatch):
+    store, _ = sandbox
+    _stub_chat(monkeypatch)
+    at = _start(monkeypatch, {"cd": WRONG}, quality={"quality_passed": False})
+    assert _btn(at, "Get a new exercise") is not None
+    _click(at, "Finish Exercise")
+    assert _btn(at, "Get a new exercise") is None
+
+    store.unlink()                                               # second case: a fresh participant
+    at = _start(monkeypatch, {"cd": RIGHT}, quality={"quality_passed": False})
+    assert at.session_state["solved_steps"] == [0, 1, 2, 3]
+    assert not at.session_state["lessons_done"].get("L1") and not at.session_state["exercise_finished"]
+    assert _btn(at, "Get a new exercise") is None
+
+
+def test_back_before_finish_keeps_lesson_open(sandbox, monkeypatch):
+    """Also covers test_reload_before_finish_keeps_lesson_open (merged)."""
+    store, events = sandbox
+    live = {"cd": dict(WRONG, **{"1": RIGHT["1"], "2": RIGHT["2"]})}
+    at = _start(monkeypatch, live)
+    at.session_state["_lessons_started"] = ["L1"]
+    _click(at, "Check my work")
+    assert at.session_state["solved_steps"] == [0, 1]
+
+    at2 = _reload(store, monkeypatch, live)                      # reload before Finish
+    assert not _of(events, "lesson_done") and at2.session_state["exercise_finished"] is False
+    assert not _btn(at2, "Finish Exercise").disabled
+
+    lessons = _lessons_app(store)
+    assert _lesson_status(lessons, 1) == "Open" and _lesson_status(lessons, 2) == "Locked"
+    start = next(b for b in lessons.button if b.key == "open_L1")
+    assert start.label == "Start" and not start.disabled
+    start.click().run()
+    assert lessons.session_state["exercise_id"] == "ex-new"
+    assert lessons.session_state["solved_steps"] == [0, 1]
+    assert lessons.session_state["exercise_phase"] == "exercising"
+    assert not _of(events, "lesson_started")
+
+
+def test_normal_chat_payload_unchanged(sandbox, monkeypatch):
+    _, events = sandbox
+    calls = []
+    _stub_chat(monkeypatch, reply={"response": "SUM adds numbers.", "tool_calls": []}, calls=calls)
+    at = _start(monkeypatch, {"cd": WRONG})
+    assert at.session_state["check_history"]
+    at.chat_input[0].set_value("what does SUM do?").run()
+    _settle(at)
+    assert not at.exception
+    args, kw = calls[-1]
+    assert kw["mode"] == "exercise" and kw.get("lifecycle") is None
+    assert set(kw["exercise_context"]) == {"plan", "sheet_snapshot", "selection", "current_step", "forbidden_formula"}
+    assert args[0][-1] == {"role": "user", "content": "what does SUM do?"}
+    assert args[0] == at.session_state["exercise_messages"][:-1]
+    assert "Mistakes" not in str(args) and "Mistakes" not in str(kw)
+    assert {e["trigger"] for e in _of(events, "step_checked")} == {"auto"}

@@ -3,12 +3,13 @@ from streamlit_float import *
 from utils.request_api import chat_with_tutor
 from utils.state import index_goal_by_id
 from utils.event_log import log_event
+from utils.format import md_text
 
 
 @st.dialog("🤖 Ask Tutor")
 def ask_autor_chatbot():
     instruction = "👋 Hi! I'm your personal Tutor for goal-oriented learning 🎯. How can I help you achieve your learning goals today? "
-    # messages.chat_message("user").write(prompt)
+    # messages.chat_message("user").write(md_text(prompt))
     st.info(instruction)
     
     if index_goal_by_id(st.session_state["selected_goal_id"]) == None:
@@ -19,14 +20,14 @@ def ask_autor_chatbot():
 
     messages = st.container(height=300)
     if prompt := st.chat_input("Ask me anything"):
-        messages.chat_message("user").write(prompt)
+        messages.chat_message("user").write(md_text(prompt))
         st.session_state["tutor_messages"].append({"role": "user", "content": prompt})
         log_event("chat_message", where="floating", role="user", text=prompt)
         response = chat_with_tutor(
             st.session_state["tutor_messages"][-20:], 
             learner_profile,
             st.session_state["llm_type"]) or "I'm having trouble connecting. Please try again."
-        messages.chat_message("assistant").write(response)
+        messages.chat_message("assistant").write(md_text(response))
         st.session_state["tutor_messages"].append({"role": "assistant", "content": response})
         log_event("chat_message", where="floating", role="assistant", text=response)
         # messages.chat_message("assistant").write(f"Echo: {prompt}")

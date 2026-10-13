@@ -37,7 +37,7 @@ def parse_llm_settings(llm_type=None):
     return "openai", resolved
 
 
-def make_post_request(api_name, data, mock_data_path=None, timeout=2000):
+def make_post_request(api_name, data, mock_data_path=None, timeout=600):
     """Send a POST request to the backend API, or return mock data if enabled."""
     if use_mock_data and mock_data_path:
         return json.load(open(mock_data_path))

@@ -5,6 +5,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from utils.step_check import (  # noqa: E402
     check_cells,
+    check_changes,
+    mistake_kinds,
+    step_status,
     check_message,
     current_step,
     lesson_done,
@@ -163,6 +166,7 @@ from utils.step_check import covers_expected_ranges, expected_formulas  # noqa: 
         ("=MIN(C2:C7)", "=MIN(C2:C7)", True),
         ("=min(c2:c7)", "=MIN(C2:C7)", True),
         ("=MIN(C:C)", "=MIN(C2:C7)", True),
+        ("=COUNTIF(E:E,F2)", "=COUNTIF(E2:E9,F2)", True),
         ("=B2+B3+B4+B5+B6+B7+B8+B9", "=SUM(B2:B9)", True),
         ("=SUM(B2:B5)+SUM(B6:B9)", "=SUM(B2:B9)", True),
         ("=SUM(B1:B20)", "=SUM(B2:B9)", True),
@@ -240,3 +244,28 @@ def test_check_cells_wrong_function():
     assert check_message(COUNT_STEP, wrong) == (False, "0 of 1 steps done. Step 1 is not right yet.")
     si_only = check_cells(_one_cell_snap({"si": "x", "v": 8}), exp, COUNT_STEP)
     assert si_only["Sales"]["D2"] == "correct"
+
+
+def test_step_status_from_cells():
+    assert step_status({"D2": "correct", "D3": "correct"}) == "correct"
+    assert step_status({"D2": "empty", "D3": "empty"}) == "empty"
+    assert step_status({"D2": "correct", "D3": "wrong_range"}) == "wrong_range"
+    assert step_status({"D2": "correct", "D3": "empty"}) == "partly"
+    assert step_status({}) == "empty"
+
+
+def test_check_changes_only_on_change():
+    res = _res(d2="wrong_value", d3="correct")
+    first = check_changes(STEPS, res, [])
+    assert first == [{"step": 0, "status": "wrong_value", "cells": {"D2": "wrong_value", "D3": "correct"}}]
+    history = list(first)
+    assert check_changes(STEPS, res, history) == []
+    assert check_changes(STEPS, _res(), history, skip={0}) == []
+    assert check_changes(STEPS, _res(d2="empty", d3="empty"), []) == []      # untouched step: nothing
+    changed = check_changes(STEPS, _res(), history)
+    assert changed == [{"step": 0, "status": "correct", "cells": {"D2": "correct", "D3": "correct"}}]
+    history += changed
+    history.append({"step": 1, "status": "no_formula", "cells": {"E2": "no_formula"}})
+    assert mistake_kinds(history, 0) == ["wrong_value"]
+    assert mistake_kinds(history, 1) == ["no_formula"]
+    assert mistake_kinds(history, 2) == []
