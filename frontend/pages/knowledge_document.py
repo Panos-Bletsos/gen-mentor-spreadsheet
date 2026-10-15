@@ -105,7 +105,7 @@ def render_session_details(goal):
         if st.button("Back", icon=":material/arrow_back:", key="back-learning-center"):
             st.session_state["current_page"][session_uid] = 0
             save_persistent_state()
-            st.switch_page("pages/lessons.py")
+            st.switch_page("pages/learning_path.py")
 
     with col4:
         if st.session_state.get("if_updating_learner_profile"):
@@ -115,7 +115,7 @@ def render_session_details(goal):
             if get_current_session_uid() in st.session_state["session_learning_times"]:
                 st.session_state["session_learning_times"][get_current_session_uid()]["end_time"] = time.time()
             mark_lesson_done(st.session_state["current_lesson"]["id"])  # writes the lesson_done line
-            st.switch_page("pages/lessons.py")
+            st.switch_page("pages/learning_path.py")
 
     st.write(f"# {md_text(session_info['id'])}")
     st.write(f"# {md_text(session_info['title'])}")
@@ -475,7 +475,7 @@ def load_knowledge_point_content(file_path):
 
 _lesson = st.session_state.get("current_lesson")
 if not _lesson or _lesson.get("condition") != "Text":
-    st.switch_page("pages/lessons.py")
+    st.switch_page("pages/learning_path.py")
 
 render_chatbot()
 render_learning_content()

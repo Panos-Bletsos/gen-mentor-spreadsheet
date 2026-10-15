@@ -1,0 +1,32 @@
+services:
+  backend:
+    build: ./backend
+    env_file: .env
+    volumes:
+      - ./tester-logs/p${PARTICIPANT_ID:?set PARTICIPANT_ID in .env}/backend:/app/backend/logs
+      - ./tester-logs/p${PARTICIPANT_ID:?set PARTICIPANT_ID in .env}/console:/logs/console
+      - vectorstore:/app/backend/data
+    # TCP check, not HTTP: the HTTP middleware would log every probe to http.log.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 5000), 2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 30s
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      BACKEND_URL: http://backend:5000/
+      PARTICIPANT_ID: ${PARTICIPANT_ID:?set PARTICIPANT_ID in .env}
+    volumes:
+      - ./tester-logs/p${PARTICIPANT_ID:?set PARTICIPANT_ID in .env}/frontend:/app/frontend/user_data
+      - ./tester-logs/p${PARTICIPANT_ID:?set PARTICIPANT_ID in .env}/console:/logs/console
+    ports:
+      - "8501:8501"
+
+volumes:
+  vectorstore:

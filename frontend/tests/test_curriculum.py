@@ -7,10 +7,10 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from utils.curriculum import (  # noqa: E402
+    CURRICULUM_GOAL_NAME,
     condition_for,
     curriculum_goal,
     group_for,
-    is_unlocked,
     load_curriculum,
 )
 
@@ -59,13 +59,6 @@ def test_condition_for():
     assert condition_for(2, "A") == condition_for(8, "A") == "Text"
 
 
-def test_is_unlocked():
-    assert is_unlocked(1, {}) is True
-    assert is_unlocked(2, {}) is False
-    assert is_unlocked(2, {"L1": True}) is True
-    assert is_unlocked(3, {"L1": True}) is False
-
-
 def test_curriculum_goal():
     cur = load_curriculum()
     goal = curriculum_goal(cur)
@@ -77,3 +70,4 @@ def test_curriculum_goal():
     profile = goal["learner_profile"]
     assert "additional_notes" in profile["behavioral_patterns"]
     assert "cognitive_status" in profile
+    assert profile["learning_goal"] == goal["learning_goal"] == CURRICULUM_GOAL_NAME

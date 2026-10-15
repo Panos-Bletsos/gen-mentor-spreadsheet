@@ -35,3 +35,8 @@ test-results/
 # Thesis docs, notes, presentation, supervisor meetings
 # (everything lives under thesis/)
 thesis/
+
+# Tester Docker setup
+/.env
+tester-logs/
+tester-envs/

@@ -53,7 +53,7 @@ PERSIST_KEYS = [
 ]
 
 # Per-exercise step state (D-07..D-09). Persisted, so a reload keeps hints, answers and ticks;
-# reset whenever a new exercise starts (lessons._open_lesson, exercise.render_loading).
+# reset whenever a new exercise starts (learning_path._open_lesson, exercise.render_loading).
 STEP_STATE_RESET = {
     "current_step_index": 0, "cell_results": {}, "answered_steps": [], "hinted_steps": [],
     "solved_steps": [], "active_highlights": None,

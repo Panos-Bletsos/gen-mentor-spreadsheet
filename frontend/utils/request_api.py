@@ -96,7 +96,7 @@ def get_available_models(backend_endpoint):
         # st.write("Failed to fetch available models. Error:", e)
         return []
 
-def chat_with_tutor(chat_messages, learner_profile, llm_type=None, method_name="genmentor"):
+def chat_with_tutor(chat_messages, learner_profile, llm_type=None, method_name="genmentor", lesson=None):
     model_provider, model_name = parse_llm_settings(llm_type)
     data = {
         "messages": str(chat_messages),
@@ -105,6 +105,8 @@ def chat_with_tutor(chat_messages, learner_profile, llm_type=None, method_name="
         "model_provider": model_provider,
         "model_name": model_name,
     }
+    if lesson:  # general mode: reuse the existing exercise_context field for the current lesson
+        data["exercise_context"] = {"topic": lesson.get("topic", ""), "scope_note": lesson.get("scope_note", "")}
     response = make_post_request(API_NAMES["chat_with_tutor"], data, "./assets/data_example/ai)tutor_chat.json")
     if not response:
         return None

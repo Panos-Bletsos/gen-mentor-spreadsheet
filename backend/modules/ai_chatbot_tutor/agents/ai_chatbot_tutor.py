@@ -97,6 +97,9 @@ class AITutorChatbot(BaseAgent):
 		history_text = _stringify_history(messages)
 		query = _last_user_query(messages)
 		mode = data.get("mode", "general")
+		lesson = (data.get("exercise_context") or {}) if mode != "exercise" else {}
+		topic = str(lesson.get("topic") or "").strip()
+		search_query = f"{topic}: {query}" if topic and query else query
 
 		logger.info("TUTOR    chat starting (mode=%s, messages=%d, use_search=%s)", mode, msg_count, data.get("use_search", True))
 
@@ -105,11 +108,11 @@ class AITutorChatbot(BaseAgent):
 		if self.search_rag_manager is not None and query and data.get("lifecycle") != "exercise_completed":
 			try:
 				if data.get("use_search", True):
-					logger.info("TUTOR    RAG web search + retrieval for query: %.80s", query)
-					docs = self.search_rag_manager.invoke(query)
+					logger.info("TUTOR    RAG web search + retrieval for query: %.80s", search_query)
+					docs = self.search_rag_manager.invoke(search_query)
 				else:
-					logger.info("TUTOR    RAG vectorstore retrieval for query: %.80s", query)
-					docs = self.search_rag_manager.retrieve(query, k=max(1, int(data.get("top_k", 5))))
+					logger.info("TUTOR    RAG vectorstore retrieval for query: %.80s", search_query)
+					docs = self.search_rag_manager.retrieve(search_query, k=max(1, int(data.get("top_k", 5))))
 				doc_count = len(docs) if docs else 0
 				logger.info("TUTOR    RAG returned %d documents", doc_count)
 				context = format_docs(docs)
@@ -139,6 +142,8 @@ class AITutorChatbot(BaseAgent):
 				"learner_profile": data.get("learner_profile", ""),
 				"messages": history_text,
 				"external_resources": external_context,
+				"lesson_context": (f"Current lesson: {topic}. Scope: {lesson.get('scope_note', '')}. "
+				                   "Questions without a named function are about this lesson.") if topic else "",
 			}
 
 		if mode != "exercise":

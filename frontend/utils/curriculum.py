@@ -1,4 +1,4 @@
-"""Fixed L1-L10 curriculum, groups and conditions (D-02, D-03, D-13). No Streamlit import."""
+"""Fixed L1-L10 curriculum, groups and conditions (D-02, D-03, D-13). No locks. No Streamlit import."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 CURRICULUM_PATH = Path(__file__).resolve().parents[1] / "assets" / "curriculum.json"
-CURRICULUM_GOAL_NAME = "Spreadsheet formulas L1-L10"
+CURRICULUM_GOAL_NAME = "Learn the Excel formulas from the MO-210 and MO-211 skills outlines that this course covers: SUM to INDEX + MATCH (L1-L10)"
 
 
 def load_curriculum(path: Path = CURRICULUM_PATH) -> list[dict]:
@@ -28,10 +28,6 @@ def condition_for(lesson_number: int, group: str) -> str:
     return "Doing" if odd == (group == "A") else "Text"
 
 
-def is_unlocked(lesson_number: int, done: dict) -> bool:
-    return lesson_number == 1 or bool(done.get(f"L{lesson_number - 1}", False))
-
-
 def curriculum_goal(curriculum: list[dict]) -> dict:
     """Stub GenMentor goal so the Text pages and chatbot run without onboarding."""
     return {
@@ -39,6 +35,7 @@ def curriculum_goal(curriculum: list[dict]) -> dict:
         "learning_goal": CURRICULUM_GOAL_NAME,
         "skill_gaps": [],
         "learner_profile": {
+            "learning_goal": CURRICULUM_GOAL_NAME,
             "learner_information": "Near-novice: uses spreadsheets but rarely writes formulas.",
             "cognitive_status": {"overall_progress": 0, "mastered_skills": [], "in_progress_skills": []},
             "behavioral_patterns": {"additional_notes": ""},

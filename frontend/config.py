@@ -1,6 +1,6 @@
 import os
 
-backend_endpoint = "http://127.0.0.1:5000/"
+backend_endpoint = os.environ.get("BACKEND_URL", "http://127.0.0.1:5000/")
 use_mock_data = False
 use_search = False
 interactive_exercises: bool = True

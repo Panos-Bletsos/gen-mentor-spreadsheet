@@ -123,7 +123,7 @@ def test_check_my_work_shows_step_feedback(sandbox, monkeypatch):
 
 def test_lesson_started_has_no_stale_exercise(sandbox, monkeypatch):
     store, events = sandbox
-    at = AppTest.from_file(str(FRONTEND / "pages" / "lessons.py"), default_timeout=30)
+    at = AppTest.from_file(str(FRONTEND / "pages" / "learning_path.py"), default_timeout=30)
     at.session_state["exercise_id"] = "old-ex"
     at.session_state["current_step_index"] = 3
     at.session_state["hinted_steps"] = [1]
@@ -133,7 +133,7 @@ def test_lesson_started_has_no_stale_exercise(sandbox, monkeypatch):
     at.session_state["exercise_origin_session_id"] = "L0"
     at.session_state["lessons_done"] = {}
     at.run()
-    next(b for b in at.button if b.key == "open_L1").click().run()
+    next(b for b in at.button if b.key == "start_L1_False").click().run()
     lines = [json.loads(line) for line in events.read_text().splitlines()]
     started = [e for e in lines if e["type"] == "lesson_started"]
     assert len(started) == 1
@@ -490,14 +490,15 @@ def _assert_closed(at):
     assert any("Exercise finished" in c.value for c in at.caption)
 
 
-def _lesson_status(at, n):
-    vals = [m.value for m in at.markdown]
-    i = next(i for i, v in enumerate(vals) if v.startswith(f"**L{n}:"))
-    return vals[i + 2]
+def _card(at, n):
+    """(toggle value, action button) of the L{n} card on the Learning Path page."""
+    toggle = next(t for t in at.toggle if t.key == f"if_learned_L{n}")
+    button = next(b for b in at.button if b.key.startswith(f"start_L{n}_"))
+    return toggle.value, button
 
 
-def _lessons_app(store):
-    at = AppTest.from_file(str(FRONTEND / "pages" / "lessons.py"), default_timeout=30)
+def _path_app(store):
+    at = AppTest.from_file(str(FRONTEND / "pages" / "learning_path.py"), default_timeout=30)
     for k, v in json.loads(store.read_text()).items():
         at.session_state[k] = v
     at.run()
@@ -564,8 +565,11 @@ def test_finish_with_open_steps_ends_lesson(sandbox, monkeypatch):
     assert not at.exception
     assert len(_of(events, "lesson_done")) == 1 and at.session_state["lessons_done"]["L1"] is True
     assert at.session_state["exercise_finished"] is True
-    lessons = _lessons_app(store)
-    assert _lesson_status(lessons, 1) == "Done" and _lesson_status(lessons, 2) == "Open"
+    path = _path_app(store)
+    done, button = _card(path, 1)
+    assert done is True and button.label == "Completed" and button.disabled
+    done, button = _card(path, 2)
+    assert done is False and button.label == "Learning" and not button.disabled
 
 
 def test_finish_sends_mistake_history(sandbox, monkeypatch):
@@ -674,15 +678,74 @@ def test_back_before_finish_keeps_lesson_open(sandbox, monkeypatch):
     assert not _of(events, "lesson_done") and at2.session_state["exercise_finished"] is False
     assert not _btn(at2, "Finish Exercise").disabled
 
-    lessons = _lessons_app(store)
-    assert _lesson_status(lessons, 1) == "Open" and _lesson_status(lessons, 2) == "Locked"
-    start = next(b for b in lessons.button if b.key == "open_L1")
-    assert start.label == "Start" and not start.disabled
+    path = _path_app(store)
+    for n in (1, 2):
+        done, button = _card(path, n)
+        assert done is False and button.label == "Learning" and not button.disabled
+    start = next(b for b in path.button if b.key == "start_L1_False")
     start.click().run()
-    assert lessons.session_state["exercise_id"] == "ex-new"
-    assert lessons.session_state["solved_steps"] == [0, 1]
-    assert lessons.session_state["exercise_phase"] == "exercising"
+    assert path.session_state["exercise_id"] == "ex-new"
+    assert path.session_state["solved_steps"] == [0, 1]
+    assert path.session_state["exercise_phase"] == "exercising"
     assert not _of(events, "lesson_started")
+
+
+def test_learning_path_no_locks_and_conditions(sandbox, monkeypatch):
+    import utils.request_api as api
+    from utils.curriculum import CURRICULUM_GOAL_NAME
+
+    def boom(*a, **kw):
+        raise AssertionError("no scheduling on the Learning Path page")
+    monkeypatch.setattr(api, "schedule_learning_path", boom)
+    monkeypatch.setattr(api, "reschedule_learning_path", boom)
+    at = AppTest.from_file(str(FRONTEND / "pages" / "learning_path.py"), default_timeout=30)
+    at.session_state["lessons_done"] = {}
+    at.run()
+    assert not at.exception
+    learning = [b for b in at.button if b.label == "Learning"]
+    assert len(learning) == 10 and not any(b.disabled for b in learning)
+    conds = [c.value for c in at.caption if c.value.startswith("Condition: ")]
+    assert conds[:2] == ["Condition: Doing", "Condition: Text"] and len(conds) == 10
+    assert not any("Re-schedule" in b.label for b in at.button)
+    assert not any(e.label in ("View Skill Details", "Re-schedule Learning Path") for e in at.expander)
+    assert at.session_state["goals"][0]["learning_goal"] == CURRICULUM_GOAL_NAME
+
+
+def test_learning_path_out_of_order_routing(sandbox):
+    store, events = sandbox
+    at = _path_app_fresh()
+    next(b for b in at.button if b.key == "start_L5_False").click().run()   # switch_page cannot resolve under AppTest; state is set before it
+    assert at.session_state["current_lesson"]["id"] == "L5"
+    assert at.session_state["exercise_phase"] == "loading"
+    started = _of(events, "lesson_started")
+    assert [(e["lesson"], e["condition"]) for e in started] == [("L5", "Doing")]
+
+    at2 = _path_app(store)
+    next(b for b in at2.button if b.key == "start_L4_False").click().run()   # switch_page cannot resolve under AppTest; state is set before it
+    assert at2.session_state["selected_session_id"] == 3
+    started = _of(events, "lesson_started")
+    assert [(e["lesson"], e["condition"]) for e in started] == [("L5", "Doing"), ("L4", "Text")]
+
+
+def test_learning_path_done_state_and_finish_message(sandbox):
+    finish = "You have finished the course. Please tell the researcher."
+    at = _path_app_fresh({"L3": True})
+    done, button = _card(at, 3)
+    assert done is True and button.label == "Completed" and button.disabled
+    assert any("1/10 sessions completed" in m.value for m in at.markdown)
+    assert finish not in [s.value for s in at.success]
+
+    at = _path_app_fresh({f"L{n}": True for n in range(1, 11)})
+    assert finish in [s.value for s in at.success]
+    assert not any(b.label == "Learning" for b in at.button)
+
+
+def _path_app_fresh(done=None):
+    at = AppTest.from_file(str(FRONTEND / "pages" / "learning_path.py"), default_timeout=30)
+    at.session_state["lessons_done"] = done or {}
+    at.run()
+    assert not at.exception
+    return at
 
 
 def test_normal_chat_payload_unchanged(sandbox, monkeypatch):

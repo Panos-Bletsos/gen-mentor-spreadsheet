@@ -96,4 +96,25 @@ def test_normal_exercise_chat_still_searches():
     search = FakeSearch()
     agent = AITutorChatbot(FakeListChatModel(responses=["SUM adds numbers."]), search_rag_manager=search)
     agent.chat(_payload())
-    assert len(search.calls) == 1
+    assert search.calls == [("invoke", "what's the formula?")]
+
+
+def _general(ctx=None):
+    return {"messages": [{"role": "user", "content": "give me examples"}], "exercise_context": ctx}
+
+
+def test_general_mode_lesson_prefixes_search_and_prompt():
+    RecordingFake.seen = []
+    search = FakeSearch()
+    agent = AITutorChatbot(RecordingFake(responses=["ok"]), search_rag_manager=search)
+    agent.chat(_general({"topic": "INDEX + MATCH", "scope_note": "Two-way lookup."}))
+    assert search.calls == [("invoke", "INDEX + MATCH: give me examples")]
+    text = "\n".join(str(getattr(m, "content", m)) for m in RecordingFake.seen[-1])
+    assert "Current lesson: INDEX + MATCH. Scope: Two-way lookup." in text
+
+
+def test_general_mode_without_lesson_unchanged():
+    search = FakeSearch()
+    agent = AITutorChatbot(FakeListChatModel(responses=["ok"]), search_rag_manager=search)
+    agent.chat(_general())
+    assert search.calls == [("invoke", "give me examples")]

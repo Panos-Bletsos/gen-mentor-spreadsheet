@@ -1,0 +1,11 @@
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+user_data
+user_data copy
+logs
+data
+.env
+tests
+*.egg-info

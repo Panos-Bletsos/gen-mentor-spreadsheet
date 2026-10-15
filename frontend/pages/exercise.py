@@ -307,7 +307,7 @@ def render_toolbar():
     # One exercise per lesson (D-07); going back keeps it so the lesson can be resumed.
     if st.button("Back to lessons", key="back_to_lessons"):
         save_persistent_state()
-        st.switch_page("pages/lessons.py")
+        st.switch_page("pages/learning_path.py")
 
 
 # ---------------------------------------------------------------------------
@@ -526,7 +526,7 @@ def render_exercising():
 def render_exercise():
     lesson = st.session_state.get("current_lesson")
     if not lesson or lesson.get("condition") != "Doing":
-        st.switch_page("pages/lessons.py")
+        st.switch_page("pages/learning_path.py")
     save_persistent_state()
     render_toolbar()
     phase = get_exercise_phase()

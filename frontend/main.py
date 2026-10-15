@@ -90,13 +90,13 @@ def show_reset_dialog():
                 except Exception:
                     pass
 
-# Study navigation (D-13): Lessons is the only entry point; nav is hidden so lessons can't be
-# opened out of order. Onboarding and the other GenMentor pages stay on disk, unregistered.
-# The floating chatbot is rendered by knowledge_document.py only (Q-06: hidden in Doing lessons).
-lessons = st.Page("pages/lessons.py", title="Lessons", icon=":material/school:", default=True, url_path="lessons")
+# Study navigation (D-13): Learning Path is the only entry point; no unlock, any lesson in any order.
+# Nav is hidden so the GenMentor pages (onboarding, goals, dashboard) cannot be reached; they stay on
+# disk, unregistered. The floating chatbot is rendered by knowledge_document.py only (Q-06: hidden in Doing lessons).
+learning_path = st.Page("pages/learning_path.py", title="Learning Path", icon=":material/flag:", default=True, url_path="learning_path")
 knowledge_document = st.Page("pages/knowledge_document.py", title="Reading", icon=":material/menu_book:", url_path="knowledge_document")
 exercise = st.Page("pages/exercise.py", title="Exercise", icon=":material/edit_note:", url_path="exercise")
-pg = st.navigation([lessons, exercise, knowledge_document], position="hidden")
+pg = st.navigation([learning_path, exercise, knowledge_document], position="hidden")
 
 try:
     if st.session_state.get("_autosave_enabled", True):

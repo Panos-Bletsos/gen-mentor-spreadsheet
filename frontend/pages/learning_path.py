@@ -1,61 +1,79 @@
 """
-Learning Path page for the GenMentor frontend.
+Learning Path page for the GenMentor frontend: the study's start page (D-02, D-13).
 
 User flow
 ---------
-1. Guard: redirect to onboarding if the user hasn't completed it, or if the
-   selected goal has no skill gaps yet (skill_gap page must run first).
-2. Auto-schedule: if the goal has no learning path yet, call the backend to
-   generate one (default 8 sessions) and persist the result.
-3. Display: once a path exists, show two sections:
-   - Overall information (current goal text, completion progress bar, skill
-     details expander).
-   - Session grid (2-column card layout, one card per session).
-4. Per-session actions:
-   - "Learning" button (incomplete sessions):
-       Treatment cohort  (config.interactive_exercises=True):
-           → derive_knowledge_points → session_to_exercise_topic
-           → exercise.py (interactive spreadsheet exercise)
-       Control cohort:
-           → knowledge_document.py (read-only content)
-   - "Completed" button (completed sessions): always goes to
-     knowledge_document.py for review.
-   - Completion toggle (currently disabled / read-only).
-5. Re-schedule expander: lets the user pick a new session count and trigger a
-   backend re-schedule while showing a spinner.
+1. Install the fixed L1-L10 curriculum goal (no onboarding, no scheduling) and copy
+   ``lessons_done`` into each session's ``if_learned``.
+2. Overall information: goal text and completion progress bar.
+3. Session grid (2-column card layout, one card per lesson) with its condition
+   (Doing or Text) for this participant's group.
+4. Per-session actions, no locks (any lesson, any order):
+   - "Learning" button (not done): ``_open_lesson`` routes per lesson condition:
+     Doing → exercise.py, Text → knowledge_document.py.
+   - "Completed" button (done): disabled; a done lesson cannot be reopened.
+   - Completion toggle (read-only).
 """
 
-import time
+import copy
 import math
 import streamlit as st
 import config
-from components.skill_info import render_skill_info
-from utils.request_api import schedule_learning_path, reschedule_learning_path, derive_knowledge_points
-from utils.exercise_routing import session_to_exercise_topic
-from components.navigation import render_navigation
-from utils.state import save_persistent_state
+from utils.curriculum import CURRICULUM_GOAL_NAME, condition_for, curriculum_goal, group_for, load_curriculum
+from utils.event_log import log_event
+from utils.format import md_text
+from utils.state import EXERCISE_RESET, save_persistent_state
+
+
+def _open_lesson(n: int, lesson: dict, cond: str):
+    st.session_state["current_lesson"] = {
+        "id": lesson["id"], "number": n, "topic": lesson["topic"],
+        "scope_note": lesson["scope_note"], "condition": cond, "band": lesson.get("band", ""),
+    }
+    if cond == "Doing" and st.session_state.get("exercise_origin_session_id") != lesson["id"]:
+        st.session_state.update(copy.deepcopy(EXERCISE_RESET))
+        st.session_state["exercise_origin_session_id"] = lesson["id"]
+        st.session_state["exercise_phase"] = "loading"
+    # Logged after the reset, so the line does not carry the previous lesson's exercise id.
+    started = st.session_state.setdefault("_lessons_started", [])
+    if lesson["id"] not in started:
+        started.append(lesson["id"])
+        log_event("lesson_started")
+    if cond == "Doing":
+        save_persistent_state()
+        st.switch_page("pages/exercise.py")
+    else:
+        st.session_state["selected_session_id"] = n - 1
+        save_persistent_state()
+        st.switch_page("pages/knowledge_document.py")
+
 
 def render_learning_path():
     """
     Entry point for the Learning Path page.
 
-    Guards against accessing the page out of order, then either auto-schedules
-    a learning path if one doesn't exist yet, or delegates to the two sub-render
+    Installs the fixed curriculum goal, then delegates to the two sub-render
     functions that build the UI.
     """
-    if not st.session_state.get("if_complete_onboarding"):
-        st.switch_page("pages/onboarding.py")
-
-    goal = st.session_state["goals"][st.session_state["selected_goal_id"]]
+    curriculum = load_curriculum()
+    goals = st.session_state.get("goals") or []
+    if not goals or goals[0].get("learning_goal") != CURRICULUM_GOAL_NAME:
+        st.session_state["goals"] = [curriculum_goal(curriculum)]
+        st.session_state["selected_goal_id"] = 0
+    st.session_state["learner_profile"] = st.session_state["goals"][0]["learner_profile"]
+    goal = st.session_state["goals"][0]
+    done = st.session_state.get("lessons_done") or {}
+    for s in goal["learning_path"]:  # a Doing lesson is done only in lessons_done (exercise.py Finish)
+        if done.get(s["id"]):
+            s["if_learned"] = True
     save_persistent_state()
-    if not goal["learning_goal"] or not st.session_state["learner_information"]:
-        st.switch_page("pages/onboarding.py")
-    else:
-        if not goal["skill_gaps"]:
-            st.switch_page("pages/skill_gap.py")
+
+    pid = config.participant_id
+    group = group_for(pid)
 
     st.title("Learning Path")
     st.write("Track your learning progress through the sessions below.")
+    st.caption(f"Participant {pid} (group {group})")
 
     st.markdown("""
         <style>
@@ -66,23 +84,13 @@ def render_learning_path():
         }
         </style>
     """, unsafe_allow_html=True)
-    if not goal["learning_path"]:
-        with st.spinner('Scheduling Learning Path ...'):
-            goal["learning_path"] = schedule_learning_path(goal["learner_profile"], session_count=8)
-            save_persistent_state()
-            if goal["learning_path"]:
-                st.toast("🎉 Successfully scheduled learning path!")
-                st.rerun()
-            else:
-                st.error("Failed to schedule learning path. Please try again.")
-    else:
-        render_overall_information(goal)
-        render_learning_sessions(goal)
+    render_overall_information(goal)
+    render_learning_sessions(goal, curriculum, group)
 
 
 def render_overall_information(goal):
     """
-    Render the top summary card: goal text, progress bar, and skill details.
+    Render the top summary card: goal text and progress bar.
 
     Args:
         goal: The currently selected goal dict from session state.  Expected
@@ -91,7 +99,7 @@ def render_overall_information(goal):
     """
     with st.container(border=True):
         st.write("#### 🎯 Current Goal")
-        st.text_area("In-progress Goal", value=goal["learning_goal"], disabled=True, help="Change this in the Goal Management section.")
+        st.text_area("In-progress Goal", value=goal["learning_goal"], disabled=True)
         learned_sessions = sum(1 for s in goal["learning_path"] if s["if_learned"])
         total_sessions = len(goal["learning_path"])
         if total_sessions == 0:
@@ -105,71 +113,26 @@ def render_overall_information(goal):
             st.write(f"{learned_sessions}/{total_sessions} sessions completed ({progress}%)")
 
             if learned_sessions == total_sessions:
-                st.success("🎉 Congratulations! All sessions are complete.")
+                st.success("You have finished the course. Please tell the researcher.")
                 st.balloons()
             else:
                 st.info("🚀 Keep going! You’re making great progress.")
-        with st.expander("View Skill Details", expanded=False):
-            render_skill_info(goal["learner_profile"])
 
-def render_learning_sessions(goal):
+def render_learning_sessions(goal, curriculum, group):
     """
-    Render the interactive session grid and re-schedule controls.
+    Render the session grid: one card per lesson with its condition, an
+    expandable scope note, a read-only completion toggle and an action button.
 
-    Builds a 2-column card grid where each card represents one learning session.
-    Each card shows the session title, an expandable abstract, a completion
-    toggle (read-only), and an action button.
-
-    Action button behaviour depends on two dimensions:
-    - Session completion state  (``session["if_learned"]``).
-    - A/B cohort flag           (``config.interactive_exercises``).
-
-    For incomplete sessions in the *treatment* cohort the button calls
-    ``derive_knowledge_points`` on the backend, constructs the exercise topic
-    via ``session_to_exercise_topic``, seeds exercise-related session-state
-    keys, and navigates to ``exercise.py``.  Backend errors are stored in a
-    per-session error key and surfaced inline on the next rerun rather than
-    blocking the spinner.
-
-    For the *control* cohort (or completed sessions) the button navigates to
-    ``knowledge_document.py``.
-
-    The re-schedule expander uses a two-rerun pattern to display a spinner:
-    the first click sets ``if_rescheduling_learning_path=True`` and calls
-    ``st.rerun()``, and on the following rerun the spinner is shown while the
-    actual API call runs.
+    "Learning" (not done) opens the lesson through ``_open_lesson``; any lesson
+    can be started in any order. "Completed" (done) is disabled, since
+    reopening a Doing lesson would regenerate its exercise (D-07).
 
     Args:
-        goal: The currently selected goal dict from session state.  Expected
-              keys: ``learning_path`` (list of session dicts), ``learner_profile``.
+        goal: The curriculum goal dict (``learning_path`` of session dicts).
+        curriculum: The L1-L10 lessons from ``load_curriculum()``.
+        group: The participant's group ("A" or "B").
     """
     st.write("#### 📖 Learning Sessions")
-    total_sessions = len(goal["learning_path"])
-    with st.expander("Re-schedule Learning Path", expanded=False):
-        st.info("Customize your learning path by re-scheduling sessions or marking them as complete.")
-        expected_session_count = st.number_input("Expected Sessions", min_value=0, max_value=10, value=total_sessions)
-        st.session_state["expected_session_count"] = expected_session_count
-        try:
-            save_persistent_state()
-        except Exception:
-            pass
-        if st.button("Re-schedule Learning Path", type="primary"):
-            st.session_state["if_rescheduling_learning_path"] = True
-            try:
-                save_persistent_state()
-            except Exception:
-                pass
-            st.rerun()
-        if st.session_state.get("if_rescheduling_learning_path"):
-            with st.spinner('Re-scheduling Learning Path ...'):
-                goal["learning_path"] = reschedule_learning_path(goal["learning_path"], goal["learner_profile"], expected_session_count)
-                st.session_state["if_rescheduling_learning_path"] = False
-                try:
-                    save_persistent_state()
-                except Exception:
-                    pass
-                st.toast("🎉 Successfully re-schedule learning path!")
-                st.rerun()
     save_persistent_state()
     # Build the full grid upfront so Streamlit registers all column contexts
     # before any card content is written.  Each element of columns_list is a
@@ -185,12 +148,11 @@ def render_learning_sessions(goal):
                 text_color = "#5ecc6b" if session["if_learned"] else "#fc7474"
 
                 st.markdown(f"<div class='card'><div class='card-header' style='color: {text_color};'>{sid+1}: {session['title']}</div>", unsafe_allow_html=True)
+                cond = condition_for(sid + 1, group)
+                st.caption(f"Condition: {cond}")
 
                 with st.expander("View Session Details", expanded=False):
-                    st.info(session["abstract"])
-                    st.write("**Associated Skills & Desired Proficiency:**")
-                    for skill_outcome in session.get("desired_outcome_when_completed", []):
-                        st.write(f"- {skill_outcome['name']} (`{skill_outcome['level']}`)")
+                    st.info(md_text(session["abstract"]))
 
                 col1, col2 = st.columns([5, 3])
                 with col1:
@@ -207,52 +169,10 @@ def render_learning_sessions(goal):
                     if not session["if_learned"]:
                         start_key = f"start_{session['id']}_{session['if_learned']}"
                         if st.button("Learning", key=start_key, use_container_width=True, type="primary", icon=":material/local_library:"):
-                            if config.interactive_exercises:
-                                # Treatment cohort (A/B test): derive knowledge points from the
-                                # backend and route to the interactive spreadsheet exercise page.
-                                error_key = f"exercise_error_{session['id']}"
-                                with st.spinner("Preparing exercise..."):
-                                    kps = derive_knowledge_points(
-                                        goal["learner_profile"],
-                                        goal["learning_path"],
-                                        session,
-                                    )
-                                if kps is None:
-                                    st.session_state[error_key] = "Failed to contact the backend. Please try again."
-                                    st.rerun()
-                                else:
-                                    topic_dict, extra_context_str = session_to_exercise_topic(
-                                        session,
-                                        goal["learner_profile"],
-                                        kps,
-                                    )
-                                    st.session_state["exercise_topic"] = topic_dict
-                                    st.session_state["exercise_phase"] = "loading"
-                                    st.session_state["exercise_origin_session_id"] = session["id"]
-                                    st.session_state["exercise_messages"] = []
-                                    st.session_state["exercise_extra_context"] = extra_context_str
-                                    st.session_state["exercise_skill_gaps"] = goal.get("skill_gaps", [])
-                                    save_persistent_state()
-                                    st.switch_page("pages/exercise.py")
-                            else:
-                                # Control cohort: navigate to read-only knowledge document.
-                                st.session_state["selected_session_id"] = sid
-                                st.session_state["selected_point_id"] = 0
-                                st.session_state["selected_page"] = "Knowledge Document"
-                                save_persistent_state()
-                                st.switch_page("pages/knowledge_document.py")
-                        # Show inline error for /derive-knowledge-points failures
-                        error_key = f"exercise_error_{session['id']}"
-                        if st.session_state.get(error_key):
-                            st.error(st.session_state.pop(error_key))
+                            _open_lesson(sid + 1, curriculum[sid], cond)
                     else:
                         start_key = f"start_{session['id']}_{session['if_learned']}"
-                        if st.button("Completed", key=start_key, use_container_width=True, type="secondary", icon=":material/done_outline:"):
-                            st.session_state["selected_session_id"] = sid
-                            st.session_state["selected_point_id"] = 0
-                            st.session_state["selected_page"] = "Knowledge Document"
-                            save_persistent_state()
-                            st.switch_page("pages/knowledge_document.py")
+                        st.button("Completed", key=start_key, use_container_width=True, type="secondary", icon=":material/done_outline:", disabled=True)
 
 
 render_learning_path()

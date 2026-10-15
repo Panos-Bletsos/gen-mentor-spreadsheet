@@ -40,3 +40,21 @@ def test_bad_status_hides_details(monkeypatch, capsys):
     assert result is None
     assert shown and not any("403" in s for s in shown)
     assert "403" in capsys.readouterr().out
+
+
+def test_chat_with_tutor_sends_lesson(monkeypatch):
+    sent = {}
+
+    def fake_post(name, data, *a, **k):
+        sent.clear()
+        sent.update(data)
+        return {"response": "ok"}
+
+    monkeypatch.setattr(request_api, "make_post_request", fake_post)
+    monkeypatch.setattr(request_api, "parse_llm_settings", lambda llm_type=None: (None, None))
+    lesson = {"id": "L10", "topic": "INDEX + MATCH", "scope_note": "s"}
+    assert request_api.chat_with_tutor([], {}, lesson=lesson) == "ok"
+    assert sent["exercise_context"] == {"topic": "INDEX + MATCH", "scope_note": "s"}
+
+    request_api.chat_with_tutor([], {})
+    assert "exercise_context" not in sent
