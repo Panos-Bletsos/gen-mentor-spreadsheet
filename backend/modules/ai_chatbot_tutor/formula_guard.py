@@ -11,7 +11,7 @@ import re
 
 BLOCKED_MSG = (
     "I can't give the formula for this step in chat. "
-    "Try the 'Get a hint' button, or 'Show answer' after it."
+    "Try the 'Get a hint' button, or 'Show answer' to see the tutor solve every step."
 )
 
 _REF = re.compile(r"([A-Z]{1,3})\d+")

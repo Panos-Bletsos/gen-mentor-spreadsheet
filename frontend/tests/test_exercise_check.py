@@ -4,6 +4,7 @@ All writes go to tmp_path: the data store and the event log are patched before a
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -45,6 +46,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(state, "_get_data_store_path", lambda: store)
     monkeypatch.setattr(event_log, "LOG_PATH", events)
     monkeypatch.setattr(config, "participant_id", 1)
+    monkeypatch.setattr(config, "review_force_fallback", True)  # a review never calls the backend here
     monkeypatch.chdir(FRONTEND)
     # Guard: never touch the real user_data files.
     assert state._get_data_store_path() == store and event_log.LOG_PATH == events
@@ -73,8 +75,13 @@ def _settle(at):
 
 
 def _click(at, label):
-    next(b for b in at.button if b.label == label).click().run()
+    """Click the button with this label; "Show hint" matches the hint row ("Show hint for step N")."""
+    next(b for b in at.button if b.label == label or (label == "Show hint" and b.label.startswith("Show hint"))).click().run()
     _settle(at)
+
+
+def _md(at):
+    return " ".join(m.value for m in at.markdown)
 
 
 def test_check_my_work_shows_step_feedback(sandbox, monkeypatch):
@@ -97,28 +104,19 @@ def test_check_my_work_shows_step_feedback(sandbox, monkeypatch):
     assert not at.exception
     msg = "0 of 4 steps done. Step 1 is not right yet."
     assert msg in [t.value for t in at.toast]
-    assert [w.value for w in at.warning] == [msg]
+    assert "Not right yet" in _md(at)                 # the step card's result line
 
-    _click(at, "Get a hint")
+    _click(at, "Show hint")
     assert not at.exception
-    assert not at.warning and not at.success
 
     live["cd"] = RIGHT
     _click(at, "Check my work")
     assert not at.exception
     assert "All steps done." in [t.value for t in at.toast]
-    assert [s.value for s in at.success] == ["All steps done."]
-    assert not at.session_state["lessons_done"].get("L1")          # plan 12: done only at Finish
+    assert "✓ Done" in _md(at)
+    assert not at.session_state["lessons_done"].get("L1")          # done only when the review starts
     types = [json.loads(line)["type"] for line in events.read_text().splitlines()]
     assert "lesson_done" not in types
-
-    import utils.request_api as api
-    monkeypatch.setattr(api, "chat_with_tutor_exercise", lambda *a, **kw: {"response": "Well done.", "tool_calls": []})
-    _click(at, "Finish Exercise")
-    assert not at.exception
-    assert at.session_state["lessons_done"]["L1"] is True
-    types = [json.loads(line)["type"] for line in events.read_text().splitlines()]
-    assert types.count("lesson_done") == 1
 
 
 def test_lesson_started_has_no_stale_exercise(sandbox, monkeypatch):
@@ -199,7 +197,7 @@ def test_hint_state_survives_reload(sandbox, monkeypatch):
     monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js(live))
     at = _exercise_app(); _seed(at)
     at.run(); at.run()
-    _click(at, "Get a hint")                         # step 1 hinted
+    _click(at, "Show hint")                          # step 1 hinted
     assert at.session_state["hinted_steps"] == [0]
     saved = json.loads(store.read_text())
     assert saved["hinted_steps"] == [0] and saved["current_step_index"] == 0
@@ -209,20 +207,19 @@ def test_hint_state_survives_reload(sandbox, monkeypatch):
     at2 = _exercise_app()
     at2.run(); at2.run()
     assert not at2.exception
-    hint = next(b for b in at2.button if b.label == "Get a hint")
     answer = next(b for b in at2.button if b.label == "Show answer")
-    assert hint.disabled and not answer.disabled
-    _click(at2, "Show answer")
+    assert not any(b.label.startswith("Show hint") for b in at2.button) and not answer.disabled
+    assert "Hint for step 1: h" in _md(at2)          # the used hint shows in the card
     lines = _lines(events)
     assert sum(e["type"] == "hint_requested" for e in lines) == 1
-    assert sum(e["type"] == "answer_requested" for e in lines) == 1
+    hint_line = next(e for e in lines if e["type"] == "hint_requested")
+    assert hint_line["marks"] >= 1 and hint_line["ranges"] == [{"sheet": saved["active_highlights"][0]["sheet"], "ranges": ["E2"]}]
     assert sum(e["type"] == "step_solved" for e in lines) == 1      # step 4 not re-logged after reload
     assert not any(e["type"] == "exercise_ready" for e in lines)    # only logged at generation
-    assert json.loads(store.read_text())["answered_steps"] == [0]
 
 
-def _step_list(at):
-    return next(m.value for m in at.markdown if "Step goal 0" in m.value).split("  \n")
+def _pill(at, i):
+    return next(b for b in at.button if b.key == f"pill_{i}")
 
 
 def _solved(events, step):
@@ -244,7 +241,7 @@ def test_bad_snapshot_does_not_untick_solved_step(sandbox, monkeypatch):
     assert not at.exception
     assert at.session_state["solved_steps"] == [0]
     assert at.session_state["current_step_index"] == 1
-    assert _step_list(at)[0].startswith("✓")
+    assert _pill(at, 0).label == "✓"
 
     live["cd"] = RIGHT
     _click(at, "Check my work")
@@ -253,41 +250,24 @@ def test_bad_snapshot_does_not_untick_solved_step(sandbox, monkeypatch):
     assert sum(e["type"] == "lesson_done" for e in _lines(events)) == 0   # no Finish: the lesson stays open (plan 12)
 
 
-def test_answered_step_solved_later_logged_once(sandbox, monkeypatch):
-    """The student types the shown answer: one step_solved after answer_requested; label kept."""
-    _, events = sandbox
-    live = {"cd": WRONG}
-    monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js(live))
-    at = _exercise_app(); _seed(at)
-    at.run(); at.run()
-    _click(at, "Get a hint")
-    _click(at, "Show answer")
-    assert at.session_state["current_step_index"] == 1
-
-    live["cd"] = RIGHT
-    _click(at, "Check my work")
-    _click(at, "Check my work")
-    assert not at.exception
-    types = [e["type"] for e in _lines(events)]
-    assert types.index("answer_requested") < types.index("step_solved")
-    assert [_solved(events, i) for i in range(4)] == [1, 1, 1, 1]
-    assert sum(t == "lesson_done" for t in types) == 0   # no Finish (plan 12)
-    assert _step_list(at)[0].endswith("(answer shown)")
-
-
 def test_iframe_gets_sheet_key_before_univer_js(sandbox, monkeypatch):
-    """Q-09: the saved-sheet key is set before univer.js runs and changes on every hint."""
+    """Q-09: the saved-sheet key is set before univer.js runs; a hint draws in the live iframe, never reloads it."""
     import streamlit.components.v1 as components
-    htmls = []
+    htmls, calls = [], []
     monkeypatch.setattr(components, "html", lambda html, **kw: htmls.append(html))
-    monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js({"cd": WRONG}))
+    fake = _fake_js({"cd": WRONG})
+    monkeypatch.setattr(sje, "streamlit_js_eval", lambda **kw: (calls.append(kw), fake(**kw))[1])
     at = _exercise_app(); _seed(at)
     at.run(); at.run()
     assert not at.exception
     html = htmls[-1]
-    assert html.index('window.__SHEET_KEY__ = "ex-new:0"') < html.index("var univerAPI;")
-    _click(at, "Get a hint")
-    assert 'window.__SHEET_KEY__ = "ex-new:1"' in htmls[-1]
+    assert html.index('window.__SHEET_KEY__ = "ex-new"') < html.index("var univerAPI;")
+    _click(at, "Show hint")
+    assert not at.exception
+    assert htmls[-1] == html
+    hint = [c for c in calls if c["key"] == "show_hint_ex-new_1"]
+    js = hint[-1]["js_expressions"] if hint else ""
+    assert "showHintMarks" in js and '"r1": 1, "c1": 4' in js   # amber box over E2 (0-based)
 
 
 def test_chat_fallback_is_logged_when_backend_down(sandbox, monkeypatch):
@@ -308,20 +288,15 @@ def test_chat_fallback_is_logged_when_backend_down(sandbox, monkeypatch):
 
 
 @pytest.mark.parametrize("scenario", ["Attendance", "word " * 24])
-def test_exercise_title_cut_at_word_boundary(sandbox, monkeypatch, scenario):
-    """F6: a long scenario is cut at a word boundary with an ellipsis; a short one is unchanged."""
+def test_exercise_scenario_shown_in_full(sandbox, monkeypatch, scenario):
+    """The scenario is shown in full in the panel's scenario card; the top bar names the lesson."""
     monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js({"cd": WRONG}))
     at = _exercise_app(); _seed(at)
     at.session_state["exercise_plan"]["exercise_plan"]["scenario"] = scenario.strip()
     at.run(); at.run()
     assert not at.exception
-    title = at.header[0].value
-    if len(scenario.strip()) <= 80:
-        assert title == scenario
-    else:
-        assert len(scenario.strip()) > 110
-        assert title.endswith("…") and len(title) <= 81
-        assert title[:-1].endswith("word") and scenario.startswith(title[:-1] + " ")
+    assert at.caption[0].value == scenario.strip()
+    assert any(m.value == "**Exercise 1** · SUM, AVERAGE, MAX, MIN" for m in at.markdown)
 
 
 def test_try_again_sends_one_request_per_click(sandbox, monkeypatch):
@@ -398,8 +373,9 @@ def test_new_exercise_replaces_broken_one(sandbox, monkeypatch):
     assert types.index("new_exercise_requested") < types.index("exercise_regenerated")
     req = next(e for e in lines if e["type"] == "new_exercise_requested")
     assert req["t_ms"] <= ready[0]["t_ms"]
+    assert req["reason"] == "quality"
     assert not any(b.label == "Get a new exercise" for b in at.button)
-    assert 'window.__SHEET_KEY__ = "ex-2:0"' in htmls[-1]
+    assert 'window.__SHEET_KEY__ = "ex-2"' in htmls[-1]
 
 
 def test_new_exercise_click_logged_before_generation(sandbox, monkeypatch):
@@ -425,7 +401,7 @@ def test_new_exercise_click_logged_before_generation(sandbox, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Plan 12: step_checked, Finish at any time ends the lesson, closed after Finish
+# Plan 12: step_checked; Finish at any time ends the lesson (now through the review)
 # ---------------------------------------------------------------------------
 
 def _fake_js_cached(cell_data):
@@ -481,15 +457,6 @@ def _reload(store, monkeypatch, live):
     return at
 
 
-def _assert_closed(at):
-    assert at.session_state["exercise_finished"] is True
-    assert _btn(at, "Check my work").disabled and _btn(at, "Finish Exercise").disabled
-    assert at.chat_input[0].disabled
-    assert _btn(at, "Get a hint") is None and _btn(at, "Show answer") is None
-    assert not _btn(at, "Back to lessons").disabled
-    assert any("Exercise finished" in c.value for c in at.caption)
-
-
 def _card(at, n):
     """(toggle value, action button) of the L{n} card on the Learning Path page."""
     toggle = next(t for t in at.toggle if t.key == f"if_learned_L{n}")
@@ -535,30 +502,9 @@ def test_step_checked_logged_once_per_change(sandbox, monkeypatch):
     assert len(at2.session_state["check_history"]) == 8
 
 
-def test_lesson_done_only_after_finish(sandbox, monkeypatch):
-    """Also covers test_finish_requested_logged_at_click (merged)."""
-    store, events = sandbox
-    _stub_chat(monkeypatch)
-    live = {"cd": RIGHT}
-    at = _start(monkeypatch, live)
-    _click(at, "Check my work")
-    assert not _of(events, "lesson_done") and not at.session_state["lessons_done"].get("L1")
-    assert any(c.value == "All steps done. Click Finish Exercise to end the lesson." for c in at.caption)
-    _click(at, "Finish Exercise")
-    assert not at.exception
-    lines = _lines(events)
-    types = [e["type"] for e in lines]
-    assert types.count("lesson_done") == 1 and at.session_state["lessons_done"]["L1"] is True
-    fin = next(k for k, e in enumerate(lines) if e.get("where") == "exercise_finish")
-    assert fin < types.index("lesson_done")
-    req = _of(events, "finish_requested")
-    assert len(req) == 1 and req[0]["exercise"] == "ex-new"
-    assert types.index("finish_requested") < fin
-
-
 def test_finish_with_open_steps_ends_lesson(sandbox, monkeypatch):
+    """Finish starts the review (plain script here); the lesson shows as Completed on the path."""
     store, events = sandbox
-    _stub_chat(monkeypatch)
     at = _start(monkeypatch, {"cd": WRONG})
     assert not _btn(at, "Finish Exercise").disabled
     _click(at, "Finish Exercise")
@@ -572,122 +518,11 @@ def test_finish_with_open_steps_ends_lesson(sandbox, monkeypatch):
     assert done is False and button.label == "Learning" and not button.disabled
 
 
-def test_finish_sends_mistake_history(sandbox, monkeypatch):
-    _, events = sandbox
-    calls = []
-    _stub_chat(monkeypatch, calls=calls)
-    live = {"cd": WRONG}
-    at = _start(monkeypatch, live)
-    live["cd"] = RIGHT
-    _click(at, "Check my work")
-    _click(at, "Finish Exercise")
-    assert not at.exception
-    args, kw = calls[-1]
-    sent = args[0][-1]["content"]
-    assert "Step 4 (Step goal 3): solved by the student. Mistakes on the way: wrong range, then fixed." in sent
-    assert kw["lifecycle"] == "exercise_completed"
-    assert not any("[SYSTEM]" in m["content"] for m in at.session_state["exercise_messages"])
-
-
-@pytest.mark.parametrize("case", ["blocked", "empty", "backend_down", "open_formula"])
-def test_finish_bad_reply_falls_back_to_status_summary(sandbox, monkeypatch, case):
-    from utils.tutor_help import BLOCKED_MSG, leaks_formula, step_formula
-    _, events = sandbox
-    reply = {"blocked": {"response": BLOCKED_MSG, "tool_calls": []}, "empty": {"response": "", "tool_calls": []},
-             "backend_down": None,
-             "open_formula": {"response": "Nice start. For step 3 use =MAX(C2:C7).", "tool_calls": []}}[case]
-    import utils.request_api as api
-    monkeypatch.setattr(api, "chat_with_tutor_exercise", lambda *a, **kw: reply)
-    live = {"cd": dict(WRONG, **{"1": RIGHT["1"]}) if case == "open_formula" else WRONG}
-    at = _start(monkeypatch, live)
-    _click(at, "Finish Exercise")
-    assert not at.exception
-    fins = [e for e in _lines(events) if e.get("where") == "exercise_finish"]
-    assert len(fins) == 1 and fins[0]["fallback"] is True
-    text = fins[0]["text"]
-    assert text.startswith("Here is a short summary of your work.")
-    assert at.session_state["exercise_messages"][-1] == {"role": "assistant", "content": text}
-    for s in STEPS:
-        assert not leaks_formula(text, step_formula(s))
-    assert len(_of(events, "lesson_done")) == 1
-    assert at.session_state["exercise_finished"] is True
-
-
-def test_finish_closes_exercise(sandbox, monkeypatch):
-    """Also covers test_closed_exercise_survives_reload (merged)."""
-    store, events = sandbox
-    _stub_chat(monkeypatch)
-    live = {"cd": WRONG}
-    at = _start(monkeypatch, live)
-    _click(at, "Finish Exercise")
-    assert not at.exception
-    fins = [e for e in _lines(events) if e.get("where") == "exercise_finish"]
-    assert len(fins) == 1 and fins[0]["fallback"] is False
-    _assert_closed(at)
-
-    at2 = _reload(store, monkeypatch, live)
-    _assert_closed(at2)
-    assert len([e for e in _lines(events) if e.get("where") == "exercise_finish"]) == 1
-    assert len(_of(events, "lesson_done")) == 1
-
-
-def test_no_step_checked_after_finish(sandbox, monkeypatch):
-    store, events = sandbox
-    _stub_chat(monkeypatch)
-    live = {"cd": WRONG}
-    at = _start(monkeypatch, live)
-    _click(at, "Finish Exercise")
-    before = len(_of(events, "step_checked"))
-    history = json.loads(json.dumps(at.session_state["check_history"]))
-    live["cd"] = RIGHT
-    at.session_state["_snapshot_nonce"] = at.session_state["_snapshot_nonce"] + 1   # a fresh live value
-    at.run(); at.run()
-    at2 = _reload(store, monkeypatch, live)
-    assert not at.exception and not at2.exception
-    assert len(_of(events, "step_checked")) == before
-    assert not _of(events, "step_solved")
-    assert at2.session_state["check_history"] == history
-    assert at.session_state["check_history"] == history
-
-
-def test_new_exercise_button_hidden_after_finish(sandbox, monkeypatch):
-    store, _ = sandbox
-    _stub_chat(monkeypatch)
-    at = _start(monkeypatch, {"cd": WRONG}, quality={"quality_passed": False})
-    assert _btn(at, "Get a new exercise") is not None
-    _click(at, "Finish Exercise")
-    assert _btn(at, "Get a new exercise") is None
-
-    store.unlink()                                               # second case: a fresh participant
+def test_new_exercise_button_hidden_when_all_steps_done(sandbox, monkeypatch):
     at = _start(monkeypatch, {"cd": RIGHT}, quality={"quality_passed": False})
     assert at.session_state["solved_steps"] == [0, 1, 2, 3]
     assert not at.session_state["lessons_done"].get("L1") and not at.session_state["exercise_finished"]
     assert _btn(at, "Get a new exercise") is None
-
-
-def test_back_before_finish_keeps_lesson_open(sandbox, monkeypatch):
-    """Also covers test_reload_before_finish_keeps_lesson_open (merged)."""
-    store, events = sandbox
-    live = {"cd": dict(WRONG, **{"1": RIGHT["1"], "2": RIGHT["2"]})}
-    at = _start(monkeypatch, live)
-    at.session_state["_lessons_started"] = ["L1"]
-    _click(at, "Check my work")
-    assert at.session_state["solved_steps"] == [0, 1]
-
-    at2 = _reload(store, monkeypatch, live)                      # reload before Finish
-    assert not _of(events, "lesson_done") and at2.session_state["exercise_finished"] is False
-    assert not _btn(at2, "Finish Exercise").disabled
-
-    path = _path_app(store)
-    for n in (1, 2):
-        done, button = _card(path, n)
-        assert done is False and button.label == "Learning" and not button.disabled
-    start = next(b for b in path.button if b.key == "start_L1_False")
-    start.click().run()
-    assert path.session_state["exercise_id"] == "ex-new"
-    assert path.session_state["solved_steps"] == [0, 1]
-    assert path.session_state["exercise_phase"] == "exercising"
-    assert not _of(events, "lesson_started")
 
 
 def test_learning_path_no_locks_and_conditions(sandbox, monkeypatch):
@@ -760,7 +595,90 @@ def test_normal_chat_payload_unchanged(sandbox, monkeypatch):
     args, kw = calls[-1]
     assert kw["mode"] == "exercise" and kw.get("lifecycle") is None
     assert set(kw["exercise_context"]) == {"plan", "sheet_snapshot", "selection", "current_step", "forbidden_formula"}
-    assert args[0][-1] == {"role": "user", "content": "what does SUM do?"}
+    assert args[0][-1] == {"role": "user", "content": "what does SUM do?", "step": 0}
     assert args[0] == at.session_state["exercise_messages"][:-1]
     assert "Mistakes" not in str(args) and "Mistakes" not in str(kw)
     assert {e["trigger"] for e in _of(events, "step_checked")} == {"auto"}
+
+
+# ---------------------------------------------------------------------------
+# Panel redesign: one step at a time (docs/superpowers/plans/2026-10-21-exercise-panel-redesign.md)
+# ---------------------------------------------------------------------------
+
+def _key(at, key):
+    return next(b for b in at.button if b.key == key)
+
+
+def test_pill_and_arrows_change_shown_step(sandbox, monkeypatch):
+    _, events = sandbox
+    at = _start(monkeypatch, {"cd": WRONG})
+    assert at.session_state["shown_step"] == 0
+    assert "Step 1 of 4" in _md(at)
+    _key(at, "pill_2").click().run()
+    assert at.session_state["shown_step"] == 2 and "Step 3 of 4" in _md(at)
+    assert "Hints are for step 1, your current step." in _md(at)
+    _key(at, "step_next").click().run()
+    assert at.session_state["shown_step"] == 3
+    _key(at, "go_step").click().run()
+    assert at.session_state["shown_step"] == 0
+    assert any(b.label == "Show hint for step 1" for b in at.button)
+    views = [(e["shown_step"], e["how"]) for e in _of(events, "step_viewed")]
+    assert views == [(2, "pill"), (3, "arrow"), (0, "pill")]
+
+
+def test_check_moves_card_only_on_button(sandbox, monkeypatch):
+    _, events = sandbox
+    live = {"cd": WRONG}
+    _stub_chat(monkeypatch)
+    at = _start(monkeypatch, live)
+    live["cd"] = dict(WRONG, **{"1": RIGHT["1"]})
+    at.chat_input[0].set_value("hi").run()            # auto check: step 1 solved, card stays
+    _settle(at)
+    assert at.session_state["solved_steps"] == [0] and at.session_state["shown_step"] == 0
+    assert "✓ Done" in _md(at)
+    _click(at, "Check my work")                        # button: moves to the first open step
+    assert at.session_state["shown_step"] == 1
+    assert [(e["shown_step"], e["how"]) for e in _of(events, "step_viewed")] == [(1, "auto")]
+
+
+def test_chat_event_has_shown_step_and_label(sandbox, monkeypatch):
+    _, events = sandbox
+    calls = []
+    _stub_chat(monkeypatch, reply={"response": "ok", "tool_calls": []}, calls=calls)
+    at = _start(monkeypatch, {"cd": WRONG})
+    _key(at, "pill_1").click().run()
+    at.chat_input[0].set_value("is this right?").run()
+    _settle(at)
+    assert not at.exception
+    user = next(e for e in _of(events, "chat_message") if e["role"] == "user")
+    assert user["shown_step"] == 1 and user["step"] == 0
+    reply = next(e for e in _of(events, "chat_message") if e["role"] == "assistant")
+    assert reply["shown_step"] == 1
+    _, kw = calls[-1]
+    assert kw["exercise_context"]["current_step"]["number"] == 2
+    assert kw["exercise_context"]["current_step"]["goal"] == "Step goal 1"
+    assert '<span class="step-tag">Step 2</span>' in _md(at)
+
+
+def test_hint_event_has_shown_step(sandbox, monkeypatch):
+    _, events = sandbox
+    at = _start(monkeypatch, {"cd": WRONG})
+    _click(at, "Show hint")
+    h = _of(events, "hint_requested")
+    assert len(h) == 1 and h[0]["step"] == 0 and h[0]["shown_step"] == 0
+    assert "Hint for step 1: h" in _md(at)
+
+
+def test_fold_logs_panel_toggled(sandbox, monkeypatch):
+    _, events = sandbox
+    at = _start(monkeypatch, {"cd": WRONG})
+    _key(at, "fold_scenario_btn").click().run()
+    assert not any(c.value == "Attendance" for c in at.caption)
+    _key(at, "fold_step_btn").click().run()
+    assert not any(b.key == "pill_0" for b in at.button)
+    assert '<div class="sb"><b>Step 1 of 4</b>' in _md(at)
+    _key(at, "unfold_step_btn").click().run()
+    _key(at, "fold_scenario_btn").click().run()
+    assert any(c.value == "Attendance" for c in at.caption) and any(b.key == "pill_0" for b in at.button)
+    toggles = [(e["part"], e["open"]) for e in _of(events, "panel_toggled")]
+    assert toggles == [("scenario", False), ("step", False), ("step", True), ("scenario", True)]

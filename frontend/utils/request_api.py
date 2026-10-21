@@ -24,6 +24,7 @@ API_NAMES = {
     "generate_synthetic_sheet_data": "generate-synthetic-sheet-data",
     "start_exercise": "start-exercise",
     "derive_knowledge_points": "derive-knowledge-points",
+    "review_script": "review-script",
 }
 
 
@@ -98,6 +99,9 @@ def get_available_models(backend_endpoint):
 
 def chat_with_tutor(chat_messages, learner_profile, llm_type=None, method_name="genmentor", lesson=None):
     model_provider, model_name = parse_llm_settings(llm_type)
+    # The panel's "step" label on chat messages is for the page and the log only.
+    chat_messages = [{k: v for k, v in m.items() if k != "step"} if isinstance(m, dict) else m
+                     for m in (chat_messages or [])]
     data = {
         "messages": str(chat_messages),
         "learner_profile": str(learner_profile),
@@ -320,6 +324,9 @@ def derive_knowledge_points(learner_profile, learning_path, learning_session):
 
 def chat_with_tutor_exercise(chat_messages, learner_profile, mode="general", exercise_context=None, llm_type=None, exercise_id=None, lifecycle=None):
     model_provider, model_name = parse_llm_settings(llm_type)
+    # The panel's "step" label on chat messages is for the page and the log only.
+    chat_messages = [{k: v for k, v in m.items() if k != "step"} if isinstance(m, dict) else m
+                     for m in (chat_messages or [])]
     data = {
         "messages": str(chat_messages),
         "learner_profile": str(learner_profile),
@@ -338,3 +345,33 @@ def chat_with_tutor_exercise(chat_messages, learner_profile, mode="general", exe
     if isinstance(response, str):
         return {"response": response, "tool_calls": []}
     return {"response": response.get("response", ""), "tool_calls": response.get("tool_calls", [])}
+
+
+def request_review_script(exercise_plan: dict, attempt: list, sheet_preview: dict,
+                          exercise_id: str | None, timeout: float = 60) -> tuple[dict | None, str | None]:
+    """POST /review-script. (script, None) on success, (None, "timeout" | "error") on failure.
+
+    Calls httpx directly and never writes to the page: on failure the page plays the plain script.
+    """
+    model_provider, model_name = parse_llm_settings()
+    data = {"exercise_plan": exercise_plan, "attempt": attempt, "sheet_preview": sheet_preview,
+            "exercise_id": exercise_id, "model_provider": model_provider, "model_name": model_name}
+    try:
+        response = httpx.post(f"{backend_endpoint}{API_NAMES['review_script']}", json=data, timeout=timeout)
+    except httpx.TimeoutException as e:
+        print(f"[request_api] review-script timed out: {e!r}", flush=True)
+        return None, "timeout"
+    except Exception as e:
+        print(f"[request_api] review-script failed: {e!r}", flush=True)
+        return None, "error"
+    if response.status_code != 200:
+        print(f"[request_api] review-script failed: status {response.status_code}", flush=True)
+        return None, "error"
+    try:
+        script = response.json().get("script")
+    except Exception as e:
+        print(f"[request_api] review-script bad body: {e!r}", flush=True)
+        return None, "error"
+    if not isinstance(script, dict):
+        return None, "error"
+    return script, None

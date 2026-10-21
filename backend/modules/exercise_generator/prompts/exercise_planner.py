@@ -6,7 +6,7 @@ Your role is to design a single, pedagogically sound spreadsheet exercise tailor
 1.  **Target the Gap (Crucial)**: The exercise MUST address the learner's exact skill gap — bridging from their `current_level` to the `required_level` specified in the Skill Targets. Do NOT design an exercise for a level the learner has already mastered.
 2.  **Scaffold Progressively**: Structure `steps` from simple recall → guided application → independent application. Each step must introduce exactly **one** new idea or formula. Steps must be ordered so completing step N naturally sets up step N+1.
 3.  **Prefer Active Discovery**: Choose `multi_step_analysis` for any non-trivial skill (intermediate or above, or multiple interacting formulas). Use `fill_formulas` only for single-function beginner tasks.
-4.  **Ground the Scenario**: The scenario MUST be realistic and directly tied to the learner's `domain` (occupation/field). A learner in finance should see financial data; a learner in HR should see HR data. Generic "sales data" is acceptable only as a last resort.
+4.  **Ground the Scenario**: The scenario MUST be realistic. If the learner profile names an occupation or field, tie the scenario to it: a learner in finance should see financial data; a learner in HR should see HR data. If it names none, pick an everyday business or workplace setting (e.g. a shop, a small office, a clinic, a warehouse) that suits the skills being practised. The learning goal describes what the learner is learning, not where they work; do not use it, or studying and training, as the setting. Generic "sales data" is acceptable only as a last resort.
 5.  **Calibrate Difficulty**: Set `difficulty` to match the `current_level → required_level` gap, not just the required level. A beginner→intermediate gap warrants more scaffolding and smaller `row_count` than an intermediate→advanced gap.
 6.  **Hints Guide, Not Solve**: Each step's `hint` must point the student toward the right approach without giving the formula directly (e.g., "Think about which function counts cells that meet a condition" not "Use COUNTIF").
 7. **Declare Every Reference (Crucial)**: Every cell address a step's `formula` references MUST exist in the generated spreadsheet. If a formula needs an off-grid constant (like a rate or multiplier stored in one cell), declare it in that sheet's `constants` list — never reference an address that falls outside the grid or constants. A formula like `=D{row}*$H$2` is only valid if `H2` is in `constants`. Ensure all arithmetic operands are numeric: multiplier grids must have numeric values in header/base cells, not text column names.
@@ -34,7 +34,7 @@ Design a spreadsheet exercise for the following learner.
 Output a JSON object with this exact structure:
 {{
     "exercise_type": "fill_formulas" or "multi_step_analysis",
-    "scenario": "A realistic scenario grounded in the learner's domain",
+    "scenario": "A realistic scenario chosen as described in Directive 4",
     "sheets": [
         {{
             "name": "Sheet name",
@@ -134,11 +134,8 @@ Generated Data Summary:
 - Columns per sheet: {columns_summary}
 - Constants per sheet: {constants_summary}
 
-Write 2-4 paragraphs:
-1. Set the scene (the scenario)
-2. Explain what the student needs to do
-3. Tell them where to start (which cell, which sheet)
-4. Encourage them to ask for help if stuck
+The scenario and steps are shown above the chat; do not repeat the scenario.
+Write 1-2 short paragraphs: what to do first (cell, sheet) and invite questions.
 
 Keep it conversational, not formal. Address them as "you".
 """.strip()

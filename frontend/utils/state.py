@@ -50,6 +50,9 @@ PERSIST_KEYS = [
     "exercise_finished",
     "active_highlights",
     "exercise_regenerated_from",
+    "review",
+    "exercise_try",
+    "shown_step",
 ]
 
 # Per-exercise step state (D-07..D-09). Persisted, so a reload keeps hints, answers and ticks;
@@ -58,6 +61,7 @@ STEP_STATE_RESET = {
     "current_step_index": 0, "cell_results": {}, "answered_steps": [], "hinted_steps": [],
     "solved_steps": [], "active_highlights": None,
     "check_history": [], "exercise_finished": False,  # plan 12: step_checked history, closed after Finish
+    "shown_step": None,  # panel redesign: the step shown in the card (None = first open step)
 }
 
 # Exercise keys cleared when a new Doing lesson starts (one exercise per lesson, D-07)
@@ -67,6 +71,9 @@ EXERCISE_RESET = {
     "_snapshot_nonce": 0, "_last_snapshot_nonce": -1, "_last_sheet_snapshot": {},
     "_pending_tutor_action": None, "_snapshot_wait_count": 0,
     "_last_selection": None, "_check_feedback": None, "exercise_regenerated_from": None,
+    "review": None, "exercise_try": None,  # interactive answer review (Task 6)
+    "fold_scenario": False, "fold_step": False,  # panel folds: session only, not persisted
+    "_review_mounts": [],  # the old exercise's player calls must not run on the new sheet
     **STEP_STATE_RESET,
 }
 
@@ -231,14 +238,20 @@ def initialize_session_state():
             if k not in st.session_state["to_add_goal"]:
                 st.session_state["to_add_goal"][k] = v
 
-def mark_lesson_done(lesson_id: str) -> None:
-    """Mark a lesson done and write its lesson_done line. Idempotent: logs once per lesson."""
+def mark_lesson_done(lesson_id: str, via: str | None = None) -> None:
+    """Mark a lesson done and write its lesson_done line. Idempotent: logs once per lesson.
+
+    via: "review" / "leave" for Doing lessons (how the lesson ended); left out when not given.
+    """
     from utils.event_log import log_event
     done = st.session_state.setdefault("lessons_done", {})
     if done.get(lesson_id):
         return
     done[lesson_id] = True
-    log_event("lesson_done", lesson=lesson_id)
+    if via:
+        log_event("lesson_done", lesson=lesson_id, via=via)
+    else:
+        log_event("lesson_done", lesson=lesson_id)
     save_persistent_state()
 
 

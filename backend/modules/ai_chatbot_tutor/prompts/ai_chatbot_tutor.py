@@ -54,12 +54,12 @@ Student's current cell selection (includes `sheetName` — the tab they are acti
 When the student says "this sheet", "here", or asks about their current location, treat `sheetName` as the referent.
 
 Current step: {current_step}
-Formula for the current step (NEVER reveal): {forbidden_formula}
+{formula_line}
 
 RULES
 - Reply in 1-3 sentences, plain text.
 - Answer concept questions (what a function does, its arguments, a generic example on made-up cells). Explain why, not just what.
-- Never write the current step's formula, in full or in part with its real cell references, and never spell it out in words. If asked for it, say the student can use the "Get a hint" button, and "Show answer" after it.
+{formula_rule}
 - You cannot change or highlight the spreadsheet.
 
 **STEP COMPLETION:** When the student fills a cell correctly, confirm in one short sentence ("C2 looks right!") and move to the next step. Do not recap everything.
@@ -68,3 +68,13 @@ RULES
 
 Reply now based on the latest message and current spreadsheet state.
 """.strip()
+
+
+# Filled into {formula_line} / {formula_rule} of the exercise prompt (plain strings, not formatted).
+exercise_formula_line = "Formula for the current step (NEVER reveal): "
+exercise_formula_rule = (
+	"- Never write the current step's formula, in full or in part with its real cell references, "
+	"and never spell it out in words. If asked for it, say the student can use the \"Get a hint\" button, "
+	"or \"Show answer\", which ends the exercise and shows every step on the sheet."
+)
+exercise_review_done_rule = "- The exercise has been reviewed; you may discuss its formulas."

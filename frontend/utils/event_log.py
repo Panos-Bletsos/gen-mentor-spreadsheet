@@ -35,6 +35,8 @@ def build_event(event_type: str, state: Mapping, fields: dict, now: datetime | N
         "exercise": state.get("exercise_id") if doing else None,
         "step": state.get("current_step_index") if doing else None,
     }
+    if state.get("exercise_try") is not None:
+        event["try"] = state["exercise_try"]  # which try of this lesson's exercise (1, 2, ...)
     event.update(fields)
     return event
 
@@ -71,6 +73,27 @@ def edits_to_events(raw_edits: list) -> list[dict]:
         })
         if e.get("exercise"):
             out[-1]["exercise"] = e["exercise"]  # edit-time stamp beats the drain-time state
+    return out
+
+
+# review_paused / review_resumed: kept for logs from before the click-Next review (no Pause button now).
+REVIEW_EVENT_TYPES = ("slide_viewed", "slide_replayed", "review_completed", "review_paused", "review_resumed",
+                      "review_cell_error", "beat_shown", "next_clicked")
+
+
+def review_events_to_log(raw: list) -> list[tuple[str, dict]]:
+    """Review events from the Univer queue -> [(type, fields)] for log_event, client t_ms kept.
+
+    Like edits_to_events: the event's own t_ms, ts, lesson and exercise (when present) beat the
+    drain-time state; every other payload field (slide, step, kind, how, watch_ms, replay) is kept.
+    """
+    out = []
+    for e in raw or []:
+        if not isinstance(e, dict) or e.get("type") not in REVIEW_EVENT_TYPES or e.get("t_ms") is None:
+            continue
+        fields = {k: v for k, v in e.items() if k != "type" and not (k == "exercise" and not v)}
+        fields["ts"] = _iso(datetime.fromtimestamp(e["t_ms"] / 1000, timezone.utc))
+        out.append((e["type"], fields))
     return out
 
 

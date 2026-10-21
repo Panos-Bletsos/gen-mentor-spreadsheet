@@ -101,8 +101,8 @@ def test_opening_message_failure_uses_plain_opener(monkeypatch, tmp_path):
         raise RuntimeError("429")
 
     out, _ = _run(monkeypatch, tmp_path, boom)
-    assert out["tutor_message"].startswith("Office supply requests.")
-    assert "Start with step 1" in out["tutor_message"]
+    assert "Office supply requests." not in out["tutor_message"]   # the scenario lives in the panel only
+    assert out["tutor_message"] == "Start with step 1 shown above. Ask me if you get stuck."
 
 
 def test_reference_request_gets_cross_sheet_formulas():
@@ -134,3 +134,21 @@ def test_reference_never_fixed_ships_flagged(monkeypatch, tmp_path):
     assert calls == ["Tickets", "Summary"] * 3 + ["Tickets"]
     assert out["quality_summary"]["quality_passed"] is False
     assert out["quality_summary"]["sheets_failed"] == ["Summary"]
+
+
+from modules.exercise_generator.prompts.exercise_planner import (  # noqa: E402
+    exercise_planner_system_prompt, exercise_planner_task_prompt)
+
+
+def test_planner_scenario_rule_is_generic_and_task_prompt_formats():
+    sp = exercise_planner_system_prompt
+    assert "everyday business or workplace setting" in sp
+    assert "not where they work" in sp
+    directive4 = next(line for line in sp.splitlines()
+                      if line.startswith("4.  **Ground the Scenario**"))
+    for word in ("Excel", "MO-21", "certification"):
+        assert word not in directive4
+    text = exercise_planner_task_prompt.format(
+        topic="L1: SUM", learner_profile="{}", skill_targets="(none provided)", context="(none)")
+    assert "{row}" in text and "{{" not in text
+    assert "learner's domain" not in text

@@ -58,3 +58,37 @@ def test_chat_with_tutor_sends_lesson(monkeypatch):
 
     request_api.chat_with_tutor([], {})
     assert "exercise_context" not in sent
+
+
+def _review(monkeypatch, post):
+    shown = _recorder(monkeypatch)
+    monkeypatch.setattr(request_api, "parse_llm_settings", lambda llm_type=None: (None, None))
+    monkeypatch.setattr(request_api.httpx, "post", post)
+    out = request_api.request_review_script({"steps": []}, [], {}, "ex1", timeout=5)
+    assert not shown  # never shows "Could not reach the server" here
+    return out
+
+
+def test_request_review_script_timeout_and_error(monkeypatch):
+    def timeout(*a, **k):
+        raise httpx.ReadTimeout("slow")
+
+    def boom(*a, **k):
+        raise httpx.ConnectError("down")
+
+    assert _review(monkeypatch, timeout) == (None, "timeout")
+    assert _review(monkeypatch, boom) == (None, "error")
+    assert _review(monkeypatch, lambda *a, **k: SimpleNamespace(status_code=500)) == (None, "error")
+    bad = SimpleNamespace(status_code=200, json=lambda: {"nope": 1})
+    assert _review(monkeypatch, lambda *a, **k: bad) == (None, "error")
+
+    sent = {}
+    script = {"slides": [{"step": 0, "kind": "answer", "actions": []}]}
+
+    def ok(url, json=None, timeout=None):
+        sent.update(url=url, json=json, timeout=timeout)
+        return SimpleNamespace(status_code=200, json=lambda: {"script": script})
+
+    assert _review(monkeypatch, ok) == (script, None)
+    assert sent["url"].endswith("review-script") and sent["timeout"] == 5
+    assert sent["json"]["exercise_id"] == "ex1" and sent["json"]["attempt"] == []

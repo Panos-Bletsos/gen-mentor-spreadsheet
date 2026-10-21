@@ -403,3 +403,61 @@ def test_step_check_needs_the_lookup_sheet():
     }
     assert any("#N/A" in p for p in check_sheet_steps(plan, [requests], "Requests"))
     assert check_sheet_steps(plan, [requests, catalog], "Requests") == []
+
+
+# Chained range (p101, ef20e1c4 L9): the formulas lib reads C2:C2:C9 as a box, Univer gives #VALUE!.
+L9_CHAINED = "=SUMIFS($E$2:$E$9,$B$2:$B$9,F{row},$C$2:$C$2:$C$9,G{row},$D$2:$D$9,H{row})"
+
+
+def test_malformed_refs():
+    from modules.exercise_generator.expected import malformed_refs
+
+    assert malformed_refs(L9_CHAINED) == ["chained range $C$2:$C$2:$C$9"]
+    assert malformed_refs("=COUNTIF(C:C:C,G2)") == ["chained range C:C:C"]
+    assert malformed_refs("=SUM(B2:B9") == ["unbalanced parentheses"]
+    for f in ("=SUMIFS($E$2:$E$9,$B$2:$B$9,F{row})", '=COUNTIF(A2:A9,"1:2:3")', "=SUM(E:E)",
+              "=VLOOKUP(B{row},'Item Catalog'!$A$2:$B$4,2,FALSE)", "=INDEX($G$2:$G$4,MATCH(B{row},$F$2:$F$4,0))"):
+        assert malformed_refs(f) == [], f
+
+
+def test_check_sheet_steps_flags_chained_range():
+    bad = {"goal": "g", "sheet": "Sales", "target": "Total", "formula": "=SUM($B$2:$B$2:$B$5)"}
+    problems = check_sheet_steps(_sales_plan([bad]), [_sales_sheet()], "Sales")
+    assert problems == ["step 1: chained range $B$2:$B$2:$B$5; use a single range like C2:C9, never C2:C2:C9"]
+    ok = {**bad, "formula": "=SUM($B$2:$B$5)"}
+    assert check_sheet_steps(_sales_plan([ok]), [_sales_sheet()], "Sales") == []
+
+
+def test_planner_replans_once_on_chained_range(monkeypatch, tmp_path):
+    from langchain_core.messages import AIMessage
+
+    import utils.tracing as tracing
+    from modules.exercise_generator.agents import exercise_planner as ep
+    from modules.exercise_generator.schemas import ExercisePlan, JudgeQualityResult
+
+    monkeypatch.setattr(tracing, "TRACES_DIR", tmp_path)
+    plan = _sales_plan([{"goal": "g", "sheet": "Sales", "target": "Total", "formula": "=COUNTIF($B$2:$B$2:$B$5,B{row})"}])
+    plans = [ExercisePlan(exercise_type="fill_formulas", scenario="s", row_count=4, **plan)]
+    plan["steps"][0]["formula"] = "=COUNTIF($B$2:$B$5,B{row})"
+    plans.append(ExercisePlan(exercise_type="fill_formulas", scenario="s", row_count=4, **plan))
+    contexts = []
+
+    class FakeModel:
+        def with_structured_output(self, schema, include_raw=False):
+            return self if schema is ExercisePlan else _Judge()
+
+        def invoke(self, messages):
+            if not plans:  # opening message
+                return AIMessage(content="Welcome.")
+            contexts.append(str(messages))
+            return {"raw": AIMessage(content=""), "parsed": plans.pop(0)}
+
+    class _Judge:
+        def invoke(self, messages):
+            return {"raw": AIMessage(content=""), "parsed": JudgeQualityResult(passed=True, reason="ok")}
+
+    monkeypatch.setattr(ep, "generate_with_tracing", lambda *a, **k: {"cells": dict(_sales_sheet()["cells"])})
+    out = ep.start_exercise_with_llm(FakeModel(), "COUNTIF")
+    assert len(contexts) == 2 and "never C2:C2:C9" in contexts[1] and "$B$2:$B$2:$B$5" in contexts[1]
+    assert out["exercise_plan"]["steps"][0]["formula"] == "=COUNTIF($B$2:$B$5,B{row})"
+    assert out["quality_summary"]["quality_passed"]

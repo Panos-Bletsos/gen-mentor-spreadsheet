@@ -1,0 +1,640 @@
+{
+ "_source": "tester-logs/p101/frontend/events.jsonl lines 18-19 (attempt_snapshot, review_ready), exercise ef20e1c4 (L9)",
+ "steps": [
+  {
+   "goal": "Count how many enrollment records match each query department, course, and status.",
+   "hint": "The question asks for a number of matching rows, so think about the multi-condition counting function. Pair each criteria range with the matching query cell on the same row.",
+   "sheet": "Training Audit",
+   "target": "Matching Enrollments",
+   "formula": "=COUNTIFS($B$2:$B$9,F{row},$C$2:$C$9,G{row},$D$2:$D$9,H{row})",
+   "explanation": "This counts only the records where department, course, and status all match the query row. Each condition is checked against its own column.",
+   "cells": [
+    "I2",
+    "I3",
+    "I4",
+    "I5",
+    "I6",
+    "I7",
+    "I8",
+    "I9"
+   ]
+  },
+  {
+   "goal": "Add the total training hours for records matching each query department, course, and status.",
+   "hint": "Now the result should add values from the Hours column, but only for rows that meet all the same conditions.",
+   "sheet": "Training Audit",
+   "target": "Total Matching Hours",
+   "formula": "=SUMIFS($E$2:$E$9,$B$2:$B$9,F{row},$C$2:$C$2:$C$9,G{row},$D$2:$D$9,H{row})",
+   "explanation": "This totals the Hours values only for records that meet every listed condition. The numeric column being added is separate from the criteria columns.",
+   "cells": [
+    "J2",
+    "J3",
+    "J4",
+    "J5",
+    "J6",
+    "J7",
+    "J8",
+    "J9"
+   ]
+  },
+  {
+   "goal": "Count pending enrollments for each query department and course, choosing the counting formula because the question asks \u201chow many.\u201d",
+   "hint": "Decide whether the question needs a row count or a total of hours. Use the status condition for Pending while still matching department and course.",
+   "sheet": "Training Audit",
+   "target": "Pending Enrollments",
+   "formula": "=COUNTIFS($B$2:$B$9,F{row},$C$2:$C$9,G{row},$D$2:$D$9,\"Pending\")",
+   "explanation": "This counts records for the selected department and course where the status is Pending. Because the result is a count of enrollments, it does not add the Hours column.",
+   "cells": [
+    "K2",
+    "K3",
+    "K4",
+    "K5",
+    "K6",
+    "K7",
+    "K8",
+    "K9"
+   ]
+  }
+ ],
+ "expected_values": {
+  "Training Audit": {
+   "I2": 1,
+   "I3": 1,
+   "I4": 1,
+   "I5": 1,
+   "I6": 1,
+   "I7": 1,
+   "I8": 1,
+   "I9": 1,
+   "J2": 4.0,
+   "J3": 4.0,
+   "J4": 6.0,
+   "J5": 6.0,
+   "J6": 5.0,
+   "J7": 5.0,
+   "J8": 4.0,
+   "J9": 3.0,
+   "K2": 1,
+   "K3": 1,
+   "K4": 1,
+   "K5": 1,
+   "K6": 1,
+   "K7": 1,
+   "K8": 1,
+   "K9": 0
+  }
+ },
+ "sheet_sizes": {
+  "Training Audit": [
+   1000,
+   20
+  ]
+ },
+ "logged_attempt": [
+  {
+   "step": 0,
+   "sheet": "Training Audit",
+   "status": "empty",
+   "cells": {
+    "I2": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "I3": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "I4": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "I5": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "I6": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "I7": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "I8": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "I9": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    }
+   },
+   "correct": {
+    "I2": "=COUNTIFS($B$2:$B$9,F2,$C$2:$C$9,G2,$D$2:$D$9,H2)",
+    "I3": "=COUNTIFS($B$2:$B$9,F3,$C$2:$C$9,G3,$D$2:$D$9,H3)",
+    "I4": "=COUNTIFS($B$2:$B$9,F4,$C$2:$C$9,G4,$D$2:$D$9,H4)",
+    "I5": "=COUNTIFS($B$2:$B$9,F5,$C$2:$C$9,G5,$D$2:$D$9,H5)",
+    "I6": "=COUNTIFS($B$2:$B$9,F6,$C$2:$C$9,G6,$D$2:$D$9,H6)",
+    "I7": "=COUNTIFS($B$2:$B$9,F7,$C$2:$C$9,G7,$D$2:$D$9,H7)",
+    "I8": "=COUNTIFS($B$2:$B$9,F8,$C$2:$C$9,G8,$D$2:$D$9,H8)",
+    "I9": "=COUNTIFS($B$2:$B$9,F9,$C$2:$C$9,G9,$D$2:$D$9,H9)"
+   }
+  },
+  {
+   "step": 1,
+   "sheet": "Training Audit",
+   "status": "empty",
+   "cells": {
+    "J2": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "J3": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "J4": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "J5": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "J6": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "J7": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "J8": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "J9": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    }
+   },
+   "correct": {
+    "J2": "=SUMIFS($E$2:$E$9,$B$2:$B$9,F2,$C$2:$C$2:$C$9,G2,$D$2:$D$9,H2)",
+    "J3": "=SUMIFS($E$2:$E$9,$B$2:$B$9,F3,$C$2:$C$2:$C$9,G3,$D$2:$D$9,H3)",
+    "J4": "=SUMIFS($E$2:$E$9,$B$2:$B$9,F4,$C$2:$C$2:$C$9,G4,$D$2:$D$9,H4)",
+    "J5": "=SUMIFS($E$2:$E$9,$B$2:$B$9,F5,$C$2:$C$2:$C$9,G5,$D$2:$D$9,H5)",
+    "J6": "=SUMIFS($E$2:$E$9,$B$2:$B$9,F6,$C$2:$C$2:$C$9,G6,$D$2:$D$9,H6)",
+    "J7": "=SUMIFS($E$2:$E$9,$B$2:$B$9,F7,$C$2:$C$2:$C$9,G7,$D$2:$D$9,H7)",
+    "J8": "=SUMIFS($E$2:$E$9,$B$2:$B$9,F8,$C$2:$C$2:$C$9,G8,$D$2:$D$9,H8)",
+    "J9": "=SUMIFS($E$2:$E$9,$B$2:$B$9,F9,$C$2:$C$2:$C$9,G9,$D$2:$D$9,H9)"
+   }
+  },
+  {
+   "step": 2,
+   "sheet": "Training Audit",
+   "status": "empty",
+   "cells": {
+    "K2": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "K3": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "K4": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "K5": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "K6": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "K7": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "K8": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    },
+    "K9": {
+     "formula": null,
+     "value": null,
+     "status": "empty"
+    }
+   },
+   "correct": {
+    "K2": "=COUNTIFS($B$2:$B$9,F2,$C$2:$C$9,G2,$D$2:$D$9,\"Pending\")",
+    "K3": "=COUNTIFS($B$2:$B$9,F3,$C$2:$C$9,G3,$D$2:$D$9,\"Pending\")",
+    "K4": "=COUNTIFS($B$2:$B$9,F4,$C$2:$C$9,G4,$D$2:$D$9,\"Pending\")",
+    "K5": "=COUNTIFS($B$2:$B$9,F5,$C$2:$C$9,G5,$D$2:$D$9,\"Pending\")",
+    "K6": "=COUNTIFS($B$2:$B$9,F6,$C$2:$C$9,G6,$D$2:$D$9,\"Pending\")",
+    "K7": "=COUNTIFS($B$2:$B$9,F7,$C$2:$C$9,G7,$D$2:$D$9,\"Pending\")",
+    "K8": "=COUNTIFS($B$2:$B$9,F8,$C$2:$C$9,G8,$D$2:$D$9,\"Pending\")",
+    "K9": "=COUNTIFS($B$2:$B$9,F9,$C$2:$C$9,G9,$D$2:$D$9,\"Pending\")"
+   }
+  }
+ ],
+ "logged_script": {
+  "slides": [
+   {
+    "step": 0,
+    "kind": "answer",
+    "actions": [
+     {
+      "type": "select",
+      "range": "I2:I9"
+     },
+     {
+      "type": "caption",
+      "text": "This column was empty. Use COUNTIFS because the question asks how many records match all three query fields."
+     },
+     {
+      "type": "pause",
+      "ms": 800
+     },
+     {
+      "type": "select",
+      "range": "I2"
+     },
+     {
+      "type": "caption",
+      "text": "Start COUNTIFS, then test the Department column against the query department in F2."
+     },
+     {
+      "type": "box",
+      "range": "B2:B9",
+      "color": "blue",
+      "label": "Department data"
+     },
+     {
+      "type": "box",
+      "range": "F2",
+      "color": "amber",
+      "label": "query dept"
+     },
+     {
+      "type": "type_formula",
+      "cell": "I2",
+      "text": "=COUNTIFS($B$2:$B$9,F2,"
+     },
+     {
+      "type": "pause",
+      "ms": 700
+     },
+     {
+      "type": "caption",
+      "text": "Add the Course condition: compare course records with the query course in G2."
+     },
+     {
+      "type": "box",
+      "range": "C2:C9",
+      "color": "blue",
+      "label": "Course data"
+     },
+     {
+      "type": "box",
+      "range": "G2",
+      "color": "amber",
+      "label": "query course"
+     },
+     {
+      "type": "type_formula",
+      "cell": "I2",
+      "text": "$C$2:$C$9,G2,"
+     },
+     {
+      "type": "pause",
+      "ms": 700
+     },
+     {
+      "type": "caption",
+      "text": "Add the Status condition, matching the status records to H2."
+     },
+     {
+      "type": "box",
+      "range": "D2:D9",
+      "color": "blue",
+      "label": "Status data"
+     },
+     {
+      "type": "box",
+      "range": "H2",
+      "color": "amber",
+      "label": "query status"
+     },
+     {
+      "type": "type_formula",
+      "cell": "I2",
+      "text": "$D$2:$D$9,H2)"
+     },
+     {
+      "type": "commit",
+      "cell": "I2"
+     },
+     {
+      "type": "fill",
+      "range": "I2:I9",
+      "from": "I2"
+     },
+     {
+      "type": "caption",
+      "text": "Tip: COUNTIFS counts rows. Pair each data column with the matching query cell, then fill down."
+     }
+    ]
+   },
+   {
+    "step": 1,
+    "kind": "answer",
+    "actions": [
+     {
+      "type": "clear_marks"
+     },
+     {
+      "type": "select",
+      "range": "J2:J9"
+     },
+     {
+      "type": "caption",
+      "text": "This column was empty. Use SUMIFS because this result adds matching Hours, not just counts rows."
+     },
+     {
+      "type": "pause",
+      "ms": 800
+     },
+     {
+      "type": "select",
+      "range": "J2"
+     },
+     {
+      "type": "caption",
+      "text": "SUMIFS starts with the numbers to add: the Hours column."
+     },
+     {
+      "type": "box",
+      "range": "E2:E9",
+      "color": "amber",
+      "label": "Hours to add"
+     },
+     {
+      "type": "type_formula",
+      "cell": "J2",
+      "text": "=SUMIFS($E$2:$E$9,"
+     },
+     {
+      "type": "pause",
+      "ms": 700
+     },
+     {
+      "type": "caption",
+      "text": "Then add the Department condition, using the query department in F2."
+     },
+     {
+      "type": "box",
+      "range": "B2:B9",
+      "color": "blue",
+      "label": "Department data"
+     },
+     {
+      "type": "box",
+      "range": "F2",
+      "color": "amber",
+      "label": "query dept"
+     },
+     {
+      "type": "arrow",
+      "from": "B2:B9",
+      "to": "E2:E9",
+      "color": "blue"
+     },
+     {
+      "type": "type_formula",
+      "cell": "J2",
+      "text": "$B$2:$B$9,F2,"
+     },
+     {
+      "type": "pause",
+      "ms": 700
+     },
+     {
+      "type": "caption",
+      "text": "Next, match Course to G2."
+     },
+     {
+      "type": "box",
+      "range": "C2:C9",
+      "color": "blue",
+      "label": "Course data"
+     },
+     {
+      "type": "box",
+      "range": "G2",
+      "color": "amber",
+      "label": "query course"
+     },
+     {
+      "type": "type_formula",
+      "cell": "J2",
+      "text": "$C$2:$C$2:$C$9,G2,"
+     },
+     {
+      "type": "pause",
+      "ms": 700
+     },
+     {
+      "type": "caption",
+      "text": "Finally, match Status to H2 before closing the formula."
+     },
+     {
+      "type": "box",
+      "range": "D2:D9",
+      "color": "blue",
+      "label": "Status data"
+     },
+     {
+      "type": "box",
+      "range": "H2",
+      "color": "amber",
+      "label": "query status"
+     },
+     {
+      "type": "type_formula",
+      "cell": "J2",
+      "text": "$D$2:$D$9,H2)"
+     },
+     {
+      "type": "commit",
+      "cell": "J2"
+     },
+     {
+      "type": "fill",
+      "range": "J2:J9",
+      "from": "J2"
+     },
+     {
+      "type": "caption",
+      "text": "Tip: SUMIFS adds numbers first, then checks each condition range and query value."
+     }
+    ]
+   },
+   {
+    "step": 2,
+    "kind": "answer",
+    "actions": [
+     {
+      "type": "clear_marks"
+     },
+     {
+      "type": "select",
+      "range": "K2:K9"
+     },
+     {
+      "type": "caption",
+      "text": "This column was empty. Here the status is always Pending, so type that condition directly in the formula."
+     },
+     {
+      "type": "pause",
+      "ms": 800
+     },
+     {
+      "type": "select",
+      "range": "K2"
+     },
+     {
+      "type": "caption",
+      "text": "Start with COUNTIFS and match Department to F2."
+     },
+     {
+      "type": "box",
+      "range": "B2:B9",
+      "color": "blue",
+      "label": "Department data"
+     },
+     {
+      "type": "box",
+      "range": "F2",
+      "color": "amber",
+      "label": "query dept"
+     },
+     {
+      "type": "type_formula",
+      "cell": "K2",
+      "text": "=COUNTIFS($B$2:$B$9,F2,"
+     },
+     {
+      "type": "pause",
+      "ms": 700
+     },
+     {
+      "type": "caption",
+      "text": "Then match Course to G2."
+     },
+     {
+      "type": "box",
+      "range": "C2:C9",
+      "color": "blue",
+      "label": "Course data"
+     },
+     {
+      "type": "box",
+      "range": "G2",
+      "color": "amber",
+      "label": "query course"
+     },
+     {
+      "type": "type_formula",
+      "cell": "K2",
+      "text": "$C$2:$C$9,G2,"
+     },
+     {
+      "type": "pause",
+      "ms": 700
+     },
+     {
+      "type": "caption",
+      "text": "For Status, count only records where the status text is Pending."
+     },
+     {
+      "type": "box",
+      "range": "D2:D9",
+      "color": "blue",
+      "label": "Status data"
+     },
+     {
+      "type": "circle",
+      "range": "D3:D4",
+      "color": "amber"
+     },
+     {
+      "type": "type_formula",
+      "cell": "K2",
+      "text": "$D$2:$D$9,\"Pending\")"
+     },
+     {
+      "type": "commit",
+      "cell": "K2"
+     },
+     {
+      "type": "fill",
+      "range": "K2:K9",
+      "from": "K2"
+     },
+     {
+      "type": "caption",
+      "text": "Tip: If the question asks how many, use COUNTIFS. Put fixed text like \"Pending\" in quotes."
+     }
+    ]
+   },
+   {
+    "kind": "tip",
+    "actions": [
+     {
+      "type": "clear_marks"
+     },
+     {
+      "type": "select",
+      "range": "I1:K9"
+     },
+     {
+      "type": "caption",
+      "text": "Final check: COUNTIFS gives counts, SUMIFS gives totals. Absolute data ranges stay fixed while query cells change down each row."
+     },
+     {
+      "type": "box",
+      "range": "I1:K1",
+      "color": "green",
+      "label": "summary columns"
+     }
+    ]
+   }
+  ]
+ }
+}

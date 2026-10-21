@@ -19,7 +19,7 @@ from modules.exercise_generator.prompts.exercise_planner import (
     opening_message_task_prompt,
 )
 from modules.ai_chatbot_tutor.formula_guard import leaks_formula
-from modules.exercise_generator.expected import check_sheet_steps, compute_expected, template_for_sheet, whole_line_refs
+from modules.exercise_generator.expected import check_sheet_steps, compute_expected, malformed_refs, template_for_sheet, whole_line_refs
 from modules.exercise_generator.schemas import (
     ExercisePlan,
     JudgeQualityResult,
@@ -401,6 +401,13 @@ def start_exercise_with_llm(
                 f"Previous plan used whole-column or whole-row ranges ({', '.join(unbounded)}). "
                 f"Use bounded ranges over the data rows like E2:E{exercise_plan.row_count + 1}, never E:E or 2:2."
             ))
+        bad_shape = [f"{st.formula} ({p})" for st in exercise_plan.steps for p in malformed_refs(st.formula)]
+        if bad_shape:
+            logger.warning("EXERCISE plan has malformed formulas %s; re-planning once", bad_shape)
+            exercise_plan = _run_planner(extra_ctx=(
+                f"Previous plan had malformed formulas: {'; '.join(bad_shape)}. "
+                "Use a single range like C2:C9, never C2:C2:C9, and close every parenthesis."
+            ))
         logger.info("EXERCISE plan created: difficulty=%s, sheets=%d, rows=%d", exercise_plan.difficulty, len(exercise_plan.sheets), exercise_plan.row_count)
 
         # --- Step 2 & 3 & 4: Generate Data + Judge Quality + Solvability Gate ---
@@ -658,7 +665,7 @@ def start_exercise_with_llm(
             "columns_summary": columns_summary,
             "constants_summary": constants_summary,
         }
-        plain_opener = f"{exercise_plan.scenario}\n\nStart with step 1 in the list on the right."
+        plain_opener = "Start with step 1 shown above. Ask me if you get stuck."
         try:
             with trace.span("OpeningMessageGenerator", "step_4_opening_msg") as rec:
                 messages = msg_gen._build_messages(msg_input, task_prompt=opening_message_task_prompt)

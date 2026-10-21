@@ -62,6 +62,51 @@ def _build_cell_entry(value):
     return cell
 
 
+# Sheet layout for exercise workbooks: column widths, styled and frozen header row, money format.
+# Set in the data before createWorkbook, so no command runs and nothing is logged as an edit.
+CHAR_PX, PAD_PX, MIN_W, MAX_W = 7, 20, 72, 240
+HEADER = {"bl": 1, "bg": {"rgb": "#f1f5f9"}, "vt": 2, "bd": {"b": {"s": 1, "cl": {"rgb": "#cbd5e1"}}}}
+MONEY_RE = re.compile(r"amount|cost|fee|price|revenue|salary|budget|billed|reimburs|payment", re.I)
+
+
+def _shown_len(cell):
+    """Rough number of characters a cell shows (a formula result counts as 10)."""
+    if "f" in cell:
+        return 10
+    v = cell.get("v")
+    return len(f"{v:,.2f}") if isinstance(v, float) else len(str(v))
+
+
+def _sheet_layout(cell_data):
+    """Add header and money styles to cell_data in place; return columnData/freeze/rowData for the sheet.
+
+    Row 0 is the header. Only `s` is added to cells: f, v and t stay as they are.
+    Iteration is sorted, so the same input always gives the same JSON.
+    """
+    chars, header = {}, cell_data.get("0", {})
+    for r in sorted(cell_data, key=int):
+        for c, cell in cell_data[r].items():
+            n = _shown_len(cell) * (1.1 if r == "0" else 1)
+            chars[c] = max(chars.get(c, 0), n)
+    cols = {c: {"w": int(min(MAX_W, max(MIN_W, n * CHAR_PX + PAD_PX)))}
+            for c, n in sorted(chars.items(), key=lambda x: int(x[0]))}
+    extra = {"columnData": cols}
+    if header:
+        wrap = any(_shown_len(h) * 1.1 * CHAR_PX + PAD_PX > MAX_W for h in header.values())
+        for h in header.values():
+            h["s"] = dict(HEADER, **({"tb": 3} if wrap else {}))
+        extra["freeze"] = {"xSplit": 0, "ySplit": 1, "startRow": 1, "startColumn": 0}
+        if wrap:
+            extra["rowData"] = {"0": {"h": 40}}
+        for c, h in header.items():
+            if MONEY_RE.search(str(h.get("v", ""))):
+                for r in cell_data:
+                    x = cell_data[r].get(c)
+                    if r != "0" and x and isinstance(x.get("v"), (int, float)) and not isinstance(x.get("v"), bool):
+                        x["s"] = {"n": {"pattern": "#,##0.00"}}
+    return extra
+
+
 def build_univer_workbook_from_grid(
     grid,
     sheet_name="Generated Data",
@@ -246,6 +291,7 @@ def build_univer_multi_sheet_workbook(sheets_list, workbook_name="GenMentor Shee
             "cellData": cell_data,
             "rowCount": row_count,
             "columnCount": column_count,
+            **_sheet_layout(cell_data),
         }
 
     return {
@@ -498,3 +544,42 @@ def get_sheet_summary(sheet_data):
         print(f"Error generating summary: {e}")
     
     return summary
+
+
+# Exercise iframe height (px) = Univer chrome + one 24px row per used row.
+# Chrome, measured in Chrome: classic ribbon 76 + formula bar 28 + column header 20 + footer 36.
+# The horizontal scrollbar overlays the last spare row, so it needs no room of its own.
+FRAME_CHROME = 76 + 28 + 20 + 36
+FRAME_ROW_PX = 24
+FRAME_SPARE_ROWS = 3
+FRAME_MIN, FRAME_MAX = 480, 640  # min: room for the tutor panel (steps, buttons, chat, input, Finish)
+# Window height minus this is the frame height when the window is taller than frame_height():
+# room for the page padding, the top bar (taller when its Lessons button wraps) and the scenario (measured at 1100x900).
+FRAME_VIEWPORT_GAP = 82
+
+
+def frame_height(workbook, steps):
+    """Iframe height that shows every used row (data and step cells, all sheets) plus 3 spare rows, clamped.
+
+    Depends only on the workbook and the step plan, so it is the same on every rerun.
+    """
+    wb = workbook or {}
+    top = 0
+    for sheet in wb.get("sheets", {}).values():
+        rows = [int(r) for r, cols in sheet.get("cellData", {}).items() if cols]
+        if rows:
+            top = max(top, max(rows))
+    # A 40px header counts only on the first sheet, the one shown at load; counting it on another
+    # sheet would show part of a 4th spare row on the first one.
+    first = wb.get("sheets", {}).get((wb.get("sheetOrder") or [None])[0], {})
+    tall_header = (first.get("rowData") or {}).get("0", {}).get("h", 0) >= 40
+    for step in steps or []:
+        for ref in step.get("cells") or []:
+            for a1 in str(ref).split("!")[-1].replace("$", "").split(":"):
+                try:
+                    top = max(top, a1_to_rowcol(a1)[0])
+                except ValueError:
+                    continue
+    rows = top + 1 + FRAME_SPARE_ROWS
+    h = FRAME_CHROME + FRAME_ROW_PX * rows + (16 if tall_header else 0)
+    return max(FRAME_MIN, min(FRAME_MAX, h))

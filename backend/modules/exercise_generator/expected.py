@@ -21,6 +21,26 @@ def whole_line_refs(formula: str) -> list[str]:
     return _WHOLE_LINE.findall(re.sub(r'"[^"]*"', '""', str(formula or "")).upper())
 
 
+_CHAIN = re.compile(
+    r"(?<![A-Z0-9$_.])(\$?[A-Z]{1,3}\$?[0-9]+(?::\$?[A-Z]{1,3}\$?[0-9]+){2,}|\$?[A-Z]{1,3}(?::\$?[A-Z]{1,3}){2,})(?![A-Z0-9_(])"
+)
+
+
+def malformed_refs(formula: str) -> list[str]:
+    """Shape problems the formulas lib accepts but Univer does not: chained ranges (C2:C2:C9, which
+    Univer shows as #VALUE!) and unbalanced parentheses. Quoted text and sheet names are ignored."""
+    body = re.sub(r"'(?:[^']|'')*'", "''", re.sub(r'"(?:[^"]|"")*"', '""', str(formula or ""))).upper()
+    problems = [f"chained range {r}" for r in _CHAIN.findall(body)]
+    depth = 0
+    for ch in body:
+        depth += {"(": 1, ")": -1}.get(ch, 0)
+        if depth < 0:
+            break
+    if depth != 0:
+        problems.append("unbalanced parentheses")
+    return problems
+
+
 def _col_letter(index: int) -> str:
     s = ""
     n = index + 1
@@ -217,6 +237,11 @@ def check_sheet_steps(plan: dict, sheets_data: list[dict], sheet_name: str) -> l
                 problems.append(f"step {i + 1}: whole-column range {ref}; use a bounded range such as {col}2:{col}<last data row>")
             else:
                 problems.append(f"step {i + 1}: whole-row range {ref}; use a bounded range such as A{col}:<last column>{col}")
+        for p in malformed_refs(formula):
+            if p.startswith("chained"):
+                problems.append(f"step {i + 1}: {p}; use a single range like C2:C9, never C2:C2:C9")
+            else:
+                problems.append(f"step {i + 1}: {p}")
         for lit, col in _step_literals(formula):
             if lit.lower() in seen:
                 continue

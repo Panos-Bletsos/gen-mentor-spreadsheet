@@ -7,7 +7,9 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import config  # noqa: E402
-from utils.event_log import build_event, collect_quiz_answers, edits_to_events, log_event, step_map  # noqa: E402
+from utils.event_log import (  # noqa: E402
+    build_event, collect_quiz_answers, edits_to_events, log_event, review_events_to_log, step_map,
+)
 
 LESSON = {"id": "L3", "number": 3, "topic": "LEFT", "scope_note": "x", "condition": "Doing", "band": "F"}
 
@@ -123,3 +125,67 @@ def test_univer_stamps_exercise():
     root = Path(__file__).resolve().parents[1]
     assert "exercise: window.__EXERCISE_ID__" in (root / "assets/univer/univer.js").read_text()
     assert "window.__EXERCISE_ID__ = " in (root / "pages/exercise.py").read_text()
+
+
+DOING = LESSON
+
+
+def test_build_event_adds_try_only_when_set():
+    assert "try" not in build_event("x", {"current_lesson": DOING}, {})
+    assert build_event("x", {"current_lesson": DOING, "exercise_try": 2}, {})["try"] == 2
+
+
+def test_review_events_to_log_keeps_client_stamps():
+    out = review_events_to_log([{"type": "slide_viewed", "t_ms": 1700000000000, "lesson": "L2",
+                                 "exercise": "ex1", "slide": 0, "step": 0, "kind": "answer"},
+                                {"type": "bogus", "t_ms": 1}, {"type": "slide_viewed"}, "junk"])
+    assert len(out) == 1 and out[0][0] == "slide_viewed"
+    fields = out[0][1]
+    assert fields["t_ms"] == 1700000000000 and fields["exercise"] == "ex1" and fields["slide"] == 0
+    assert fields["lesson"] == "L2" and fields["step"] == 0 and fields["kind"] == "answer"
+    assert fields["ts"].startswith("2023-11-14T")
+    assert "type" not in fields
+
+
+def test_review_events_to_log_drops_missing_exercise():
+    out = review_events_to_log([{"type": "review_completed", "t_ms": 5, "watch_ms": 900}])
+    assert out[0][1] == {"t_ms": 5, "ts": "1970-01-01T00:00:00.005Z", "watch_ms": 900}
+
+
+def test_mark_lesson_done_via(monkeypatch):
+    from types import SimpleNamespace
+    import utils.event_log as event_log
+    import utils.state as state
+
+    calls = []
+    monkeypatch.setattr(state, "st", SimpleNamespace(session_state={}))
+    monkeypatch.setattr(state, "save_persistent_state", lambda: True)
+    monkeypatch.setattr(event_log, "log_event", lambda t, **f: calls.append((t, f)))
+    state.mark_lesson_done("L2", via="review")
+    state.mark_lesson_done("L2", via="leave")  # idempotent
+    state.mark_lesson_done("L4")
+    assert calls == [("lesson_done", {"lesson": "L2", "via": "review"}), ("lesson_done", {"lesson": "L4"})]
+
+
+def test_review_pause_events_pass_through():
+    out = review_events_to_log([{"type": "review_paused", "t_ms": 1700000000000, "slide": 1},
+                                {"type": "review_resumed", "t_ms": 1700000003000, "slide": 1, "paused_ms": 3000}])
+    assert [t for t, _ in out] == ["review_paused", "review_resumed"]
+    assert out[1][1]["paused_ms"] == 3000 and out[1][1]["t_ms"] == 1700000003000
+
+
+def test_review_cell_error_passes_through():
+    out = review_events_to_log([{"type": "review_cell_error", "t_ms": 1700000000000, "sheet": "Training Audit",
+                                 "cell": "J2", "value": "#VALUE!"}])
+    assert out == [("review_cell_error", {"t_ms": 1700000000000, "sheet": "Training Audit", "cell": "J2",
+                                          "value": "#VALUE!", "ts": out[0][1]["ts"]})]
+
+
+def test_beat_events_pass_through():
+    out = review_events_to_log([
+        {"type": "beat_shown", "t_ms": 1700000000000, "slide": 2, "beat": 1, "n_beats": 3, "step": 0,
+         "kind": "concept", "replay": False},
+        {"type": "next_clicked", "t_ms": 1700000004000, "slide": 2, "beat": 1, "step": 0, "kind": "concept",
+         "ready_ms": 1700000002000, "wait_ms": 2000, "replay": False}])
+    assert [t for t, _ in out] == ["beat_shown", "next_clicked"]
+    assert out[0][1]["n_beats"] == 3 and out[1][1]["wait_ms"] == 2000

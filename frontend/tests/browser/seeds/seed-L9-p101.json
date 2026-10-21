@@ -1,0 +1,452 @@
+{
+ "backend_endpoint": "http://backend:5000/",
+ "available_models": [],
+ "if_complete_onboarding": false,
+ "sample_number": 2,
+ "logged_in": false,
+ "show_chatbot": false,
+ "llm_type": "None",
+ "tutor_messages": [],
+ "goals": [
+  {
+   "id": 0,
+   "learning_goal": "Learn the Excel formulas from the MO-210 and MO-211 skills outlines that this course covers: SUM to INDEX + MATCH (L1-L10)",
+   "skill_gaps": [],
+   "learner_profile": {
+    "learning_goal": "Learn the Excel formulas from the MO-210 and MO-211 skills outlines that this course covers: SUM to INDEX + MATCH (L1-L10)",
+    "learner_information": "Near-novice: uses spreadsheets but rarely writes formulas.",
+    "cognitive_status": {
+     "overall_progress": 0,
+     "mastered_skills": [],
+     "in_progress_skills": []
+    },
+    "behavioral_patterns": {
+     "additional_notes": ""
+    }
+   },
+   "learning_path": [
+    {
+     "id": "L1",
+     "title": "SUM, AVERAGE, MAX, MIN",
+     "abstract": "The student can: use SUM to add up the numbers in one column or range; use AVERAGE to find the average of the numbers in one column or range; use MAX to find the largest number in one column or range; use MIN to find the smallest number in one column or range; pick the right one of the four for a given question. Not included: versions with a condition, such as SUMIF and AVERAGEIF (L7).",
+     "associated_skills": [
+      "SUM",
+      "AVERAGE",
+      "MAX",
+      "MIN"
+     ],
+     "if_learned": false
+    },
+    {
+     "id": "L2",
+     "title": "COUNT, COUNTA, COUNTBLANK",
+     "abstract": "The student can: use COUNT to count cells with numbers in one column; use COUNTA to count non-empty cells in one column; use COUNTBLANK to count empty cells in one column; pick the right one of the three for a given question. Not included: counting across several columns, counting with a condition (COUNTIF, L7).",
+     "associated_skills": [
+      "COUNT",
+      "COUNTA",
+      "COUNTBLANK"
+     ],
+     "if_learned": false
+    },
+    {
+     "id": "L3",
+     "title": "LEFT, RIGHT, MID",
+     "abstract": "The student can: use LEFT to take a fixed number of characters from the start of a text cell; use RIGHT to take a fixed number of characters from the end of a text cell; use MID to take a fixed number of characters from the middle of a text cell, starting at a given position; pick the right one of the three for a given question. Not included: finding where a character is (FIND, SEARCH), counting characters (LEN).",
+     "associated_skills": [
+      "LEFT",
+      "RIGHT",
+      "MID"
+     ],
+     "if_learned": false
+    },
+    {
+     "id": "L4",
+     "title": "CONCAT, TEXTJOIN",
+     "abstract": "The student can: use CONCAT to join the text from several cells into one cell; use TEXTJOIN to join a range of cells with a separator, such as a comma or a space; use TEXTJOIN to skip empty cells while joining. Not included: the & operator beyond simple use, turning numbers or dates into formatted text (TEXT).",
+     "associated_skills": [
+      "CONCAT",
+      "TEXTJOIN"
+     ],
+     "if_learned": false
+    },
+    {
+     "id": "L5",
+     "title": "IF()",
+     "abstract": "The student can: write an IF with one comparison, such as B2>=50 or C2=\"Yes\"; make the IF return a text or a number when the comparison is true, and another when it is false. Not included: an IF inside another IF (nested IF), IFS, joining comparisons with AND or OR.",
+     "associated_skills": [
+      "IF()"
+     ],
+     "if_learned": false
+    },
+    {
+     "id": "L6",
+     "title": "Relative, absolute and mixed references",
+     "abstract": "The student can: tell what happens to a relative reference (A1) when a formula is filled down or right; tell what happens to an absolute reference ($A$1) and to mixed references ($A1, A$1) in the same case; use $ to keep a reference fixed, for example to a rate in one cell. Not included: named ranges, references to other files.",
+     "associated_skills": [
+      "Relative",
+      "absolute and mixed references"
+     ],
+     "if_learned": false
+    },
+    {
+     "id": "L7",
+     "title": "SUMIF, COUNTIF, AVERAGEIF",
+     "abstract": "The student can: use SUMIF to add up the cells that meet one condition; use COUNTIF to count the cells that meet one condition; use AVERAGEIF to average the cells that meet one condition; write the condition as a text to match (such as \"North\") or a number comparison (such as \">100\"); pick the right one of the three for a given question. Not included: two or more conditions (SUMIFS, COUNTIFS, L9), wildcards such as * and ?.",
+     "associated_skills": [
+      "SUMIF",
+      "COUNTIF",
+      "AVERAGEIF"
+     ],
+     "if_learned": true
+    },
+    {
+     "id": "L8",
+     "title": "VLOOKUP",
+     "abstract": "The student can: use VLOOKUP to find a value in the first column of a table and return the value from another column in the same row; use exact match (FALSE as the last argument). Not included: approximate match (TRUE), HLOOKUP, XLOOKUP, INDEX and MATCH (L10).",
+     "associated_skills": [
+      "VLOOKUP"
+     ],
+     "if_learned": false
+    },
+    {
+     "id": "L9",
+     "title": "SUMIFS, COUNTIFS",
+     "abstract": "The student can: use SUMIFS to add up the cells that meet two or more conditions on different columns; use COUNTIFS to count the rows that meet two or more conditions on different columns; pick the right one of the two for a given question. Not included: AVERAGEIFS, MAXIFS, MINIFS, wildcards.",
+     "associated_skills": [
+      "SUMIFS",
+      "COUNTIFS"
+     ],
+     "if_learned": false
+    },
+    {
+     "id": "L10",
+     "title": "INDEX + MATCH",
+     "abstract": "The student can: use MATCH with exact match (0 as the last argument) to find the position of a value in a column; use INDEX to return the value at a given position in a column; combine INDEX and MATCH to look up a value, including one to the left of the column searched. Not included: two-way lookups (row and column at once), XLOOKUP.",
+     "associated_skills": [
+      "INDEX + MATCH"
+     ],
+     "if_learned": false
+    }
+   ],
+   "is_completed": false,
+   "is_deleted": false
+  }
+ ],
+ "learner_information": "",
+ "learner_information_pdf": "",
+ "learner_information_text": "",
+ "learner_occupation": "",
+ "if_refining_learning_goal": false,
+ "if_rescheduling_learning_path": false,
+ "if_updating_learner_profile": false,
+ "selected_goal_id": 0,
+ "selected_session_id": 1,
+ "selected_point_id": 0,
+ "to_add_goal": {
+  "learning_goal": "",
+  "skill_gaps": [],
+  "learner_profile": {},
+  "learning_path": [],
+  "is_completed": false,
+  "is_deleted": false
+ },
+ "learned_skills_history": {},
+ "userId": "TestUser",
+ "document_caches": {},
+ "session_learning_times": {
+  "0-1": {
+   "start_time": 1792576135.2895563,
+   "trigger_time_list": [
+    1792576135.2895563
+   ]
+  }
+ },
+ "exercise_messages": [
+  {
+   "role": "assistant",
+   "content": "You\u2019re helping with an Excel certification training audit, where the goal is to make sense of employee course enrollments. On the **Training Audit** sheet, the data includes each employee\u2019s department, course, status, and hours, along with a set of query rows that describe what to look for. Your job is to summarize the enrollments that match those queries.\n\nYou\u2019ll fill in three result columns: **Matching Enrollments**, **Total Matching Hours**, and **Pending Enrollments**. This exercise is all about using multi-criteria formulas, so you\u2019ll need to match department, course, and status when counting or totaling records. Pay close attention to which formula fits the question: sometimes you need a count, and sometimes you need to add hours.\n\nStart on the **Training Audit** sheet in **cell I2** for **Matching Enrollments**, then work across the row and down the remaining rows as you go. If you get stuck, don\u2019t worry\u2014just ask, and I\u2019ll help you figure out which formula to use and why."
+  }
+ ],
+ "exercise_phase": "exercising",
+ "exercise_plan": {
+  "exercise_id": "ef20e1c4",
+  "exercise_plan": {
+   "exercise_type": "multi_step_analysis",
+   "scenario": "You are helping coordinate an Excel certification training program. A training audit sheet lists employee course enrollments, and you need to summarize enrollments by department, course, and status using multi-criteria formulas.",
+   "sheets": [
+    {
+     "name": "Training Audit",
+     "columns": [
+      "Employee",
+      "Department",
+      "Course",
+      "Status",
+      "Hours",
+      "Query Department",
+      "Query Course",
+      "Query Status",
+      "Matching Enrollments",
+      "Total Matching Hours",
+      "Pending Enrollments"
+     ],
+     "prefilled": [
+      "Employee",
+      "Department",
+      "Course",
+      "Status",
+      "Hours",
+      "Query Department",
+      "Query Course",
+      "Query Status"
+     ],
+     "student_fills": [
+      "Matching Enrollments",
+      "Total Matching Hours",
+      "Pending Enrollments"
+     ],
+     "expected_formula_template": "",
+     "constants": []
+    }
+   ],
+   "steps": [
+    {
+     "goal": "Count how many enrollment records match each query department, course, and status.",
+     "hint": "The question asks for a number of matching rows, so think about the multi-condition counting function. Pair each criteria range with the matching query cell on the same row.",
+     "sheet": "Training Audit",
+     "target": "Matching Enrollments",
+     "formula": "=COUNTIFS($B$2:$B$9,F{row},$C$2:$C$9,G{row},$D$2:$D$9,H{row})",
+     "explanation": "This counts only the records where department, course, and status all match the query row. Each condition is checked against its own column.",
+     "cells": [
+      "I2",
+      "I3",
+      "I4",
+      "I5",
+      "I6",
+      "I7",
+      "I8",
+      "I9"
+     ]
+    },
+    {
+     "goal": "Add the total training hours for records matching each query department, course, and status.",
+     "hint": "Now the result should add values from the Hours column, but only for rows that meet all the same conditions.",
+     "sheet": "Training Audit",
+     "target": "Total Matching Hours",
+     "formula": "=SUMIFS($E$2:$E$9,$B$2:$B$9,F{row},$C$2:$C$2:$C$9,G{row},$D$2:$D$9,H{row})",
+     "explanation": "This totals the Hours values only for records that meet every listed condition. The numeric column being added is separate from the criteria columns.",
+     "cells": [
+      "J2",
+      "J3",
+      "J4",
+      "J5",
+      "J6",
+      "J7",
+      "J8",
+      "J9"
+     ]
+    },
+    {
+     "goal": "Count pending enrollments for each query department and course, choosing the counting formula because the question asks \u201chow many.\u201d",
+     "hint": "Decide whether the question needs a row count or a total of hours. Use the status condition for Pending while still matching department and course.",
+     "sheet": "Training Audit",
+     "target": "Pending Enrollments",
+     "formula": "=COUNTIFS($B$2:$B$9,F{row},$C$2:$C$9,G{row},$D$2:$D$9,\"Pending\")",
+     "explanation": "This counts records for the selected department and course where the status is Pending. Because the result is a count of enrollments, it does not add the Hours column.",
+     "cells": [
+      "K2",
+      "K3",
+      "K4",
+      "K5",
+      "K6",
+      "K7",
+      "K8",
+      "K9"
+     ]
+    }
+   ],
+   "row_count": 8,
+   "difficulty": "beginner"
+  },
+  "spreadsheet_data": {
+   "sheets": [
+    {
+     "cells": {
+      "A1": "Employee",
+      "B1": "Department",
+      "C1": "Course",
+      "D1": "Status",
+      "E1": "Hours",
+      "F1": "Query Department",
+      "G1": "Query Course",
+      "H1": "Query Status",
+      "I1": "Matching Enrollments",
+      "J1": "Total Matching Hours",
+      "K1": "Pending Enrollments",
+      "A2": "Nina Patel",
+      "B2": "Operations",
+      "C2": "Excel Basics",
+      "D2": "Completed",
+      "E2": 4,
+      "F2": "Operations",
+      "G2": "Excel Basics",
+      "H2": "Completed",
+      "A3": "Marcus Reed",
+      "B3": "Operations",
+      "C3": "Excel Basics",
+      "D3": "Pending",
+      "E3": 4,
+      "F3": "Operations",
+      "G3": "Excel Basics",
+      "H3": "Pending",
+      "A4": "Elena Brooks",
+      "B4": "Sales",
+      "C4": "Pivot Tables",
+      "D4": "Pending",
+      "E4": 6,
+      "F4": "Sales",
+      "G4": "Pivot Tables",
+      "H4": "Pending",
+      "A5": "Omar Chen",
+      "B5": "Sales",
+      "C5": "Pivot Tables",
+      "D5": "Completed",
+      "E5": 6,
+      "F5": "Sales",
+      "G5": "Pivot Tables",
+      "H5": "Completed",
+      "A6": "Tessa Morgan",
+      "B6": "IT",
+      "C6": "Data Cleanup",
+      "D6": "Completed",
+      "E6": 5,
+      "F6": "IT",
+      "G6": "Data Cleanup",
+      "H6": "Completed",
+      "A7": "Leo Grant",
+      "B7": "IT",
+      "C7": "Data Cleanup",
+      "D7": "Pending",
+      "E7": 5,
+      "F7": "IT",
+      "G7": "Data Cleanup",
+      "H7": "Pending",
+      "A8": "Priya Shah",
+      "B8": "HR",
+      "C8": "Excel Basics",
+      "D8": "Pending",
+      "E8": 4,
+      "F8": "HR",
+      "G8": "Excel Basics",
+      "H8": "Pending",
+      "A9": "Jordan Ellis",
+      "B9": "HR",
+      "C9": "Charting Fundamentals",
+      "D9": "Completed",
+      "E9": 3,
+      "F9": "HR",
+      "G9": "Charting Fundamentals",
+      "H9": "Completed"
+     },
+     "name": "Training Audit",
+     "quality_passed": false,
+     "quality_reason": ""
+    }
+   ]
+  },
+  "expected_values": {
+   "Training Audit": {
+    "I2": 1,
+    "I3": 1,
+    "I4": 1,
+    "I5": 1,
+    "I6": 1,
+    "I7": 1,
+    "I8": 1,
+    "I9": 1,
+    "J2": 4.0,
+    "J3": 4.0,
+    "J4": 6.0,
+    "J5": 6.0,
+    "J6": 5.0,
+    "J7": 5.0,
+    "J8": 4.0,
+    "J9": 3.0,
+    "K2": 1,
+    "K3": 1,
+    "K4": 1,
+    "K5": 1,
+    "K6": 1,
+    "K7": 1,
+    "K8": 1,
+    "K9": 0
+   }
+  },
+  "tutor_message": "You\u2019re helping with an Excel certification training audit, where the goal is to make sense of employee course enrollments. On the **Training Audit** sheet, the data includes each employee\u2019s department, course, status, and hours, along with a set of query rows that describe what to look for. Your job is to summarize the enrollments that match those queries.\n\nYou\u2019ll fill in three result columns: **Matching Enrollments**, **Total Matching Hours**, and **Pending Enrollments**. This exercise is all about using multi-criteria formulas, so you\u2019ll need to match department, course, and status when counting or totaling records. Pay close attention to which formula fits the question: sometimes you need a count, and sometimes you need to add hours.\n\nStart on the **Training Audit** sheet in **cell I2** for **Matching Enrollments**, then work across the row and down the remaining rows as you go. If you get stuck, don\u2019t worry\u2014just ask, and I\u2019ll help you figure out which formula to use and why.",
+  "quality_summary": {
+   "quality_passed": false,
+   "sheets_failed": [
+    "Training Audit"
+   ],
+   "sheets": [
+    {
+     "name": "Training Audit",
+     "final_passed": false,
+     "judged": true,
+     "attempts": [
+      {
+       "attempt": 1,
+       "passed": false,
+       "reason": "The prefilled query criteria simply mirror each enrollment row, and every Department/Course/Status combination is unique. This makes Matching Enrollments always 1 and Total Matching Hours equal the same row's Hours, so the data does not meaningfully exercise multi-criteria counting or summing.",
+       "fix_instruction": "Change the enrollment records and/or query columns so at least some query combinations match multiple rows and at least one query matches zero rows. For example, duplicate a Department/Course/Status combination such as set B6=\"Sales\", C6=\"Excel Basics\", D6=\"Completed\", E6=2, and set one query row such as F7=\"IT\", G7=\"Pivot Tables\", H7=\"Completed\" where no record matches. Leave columns I:K blank for student formulas."
+      },
+      {
+       "attempt": 2,
+       "passed": true,
+       "reason": "",
+       "fix_instruction": ""
+      },
+      {
+       "attempt": 3,
+       "passed": true,
+       "reason": "",
+       "fix_instruction": ""
+      }
+     ]
+    }
+   ],
+   "expected_errors": []
+  }
+ },
+ "exercise_id": "ef20e1c4",
+ "exercise_topic": "L9: SUMIFS, COUNTIFS",
+ "exercise_origin_session_id": "L9",
+ "exercise_extra_context": "",
+ "exercise_skill_gaps": [],
+ "lessons_done": {
+  "L7": true,
+  "L9": true
+ },
+ "current_lesson": {
+  "id": "L9",
+  "number": 9,
+  "topic": "SUMIFS, COUNTIFS",
+  "scope_note": "The student can: use SUMIFS to add up the cells that meet two or more conditions on different columns; use COUNTIFS to count the rows that meet two or more conditions on different columns; pick the right one of the two for a given question. Not included: AVERAGEIFS, MAXIFS, MINIFS, wildcards.",
+  "condition": "Doing",
+  "band": "Advanced"
+ },
+ "_lessons_started": [
+  "L2",
+  "L7",
+  "L9"
+ ],
+ "current_step_index": 0,
+ "cell_results": [],
+ "answered_steps": [],
+ "hinted_steps": [],
+ "solved_steps": [],
+ "check_history": [],
+ "exercise_finished": false,
+ "active_highlights": null,
+ "exercise_regenerated_from": null,
+ "exercise_try": 1
+}

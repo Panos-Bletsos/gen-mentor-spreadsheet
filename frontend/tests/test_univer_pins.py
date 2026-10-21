@@ -41,7 +41,9 @@ def test_univer_restores_saved_sheet():
     js = (FRONTEND / "assets" / "univer" / "univer.js").read_text(encoding="utf-8")
     assert "createWorkbook(_savedSheet() ||" in js
     assert js.index("var SHEET_STORE") < js.index("(function () {")
-    assert js.index("setupSheetSave();") > js.index("applyHighlights(window.__HIGHLIGHTS__)")
+    assert "setupSheetSave();" in js
+    assert "function showHint" in js and ".highlight(" in js
+    assert "setBackgroundColor" not in js
 
 
 def test_plain_sheet_has_no_sheet_key():
@@ -86,3 +88,76 @@ def test_bulk_edit_logged_once_per_command():
     assert body.count("return false;") == 1
     assert body.count("return true;") == 2
     assert "if (!cells.length || cells.length > BULK_MAX) return;" not in js
+
+
+def _js():
+    return (FRONTEND / "assets" / "univer" / "univer.js").read_text(encoding="utf-8")
+
+
+def test_player_functions_present():
+    js = _js()
+    for fn in ("function lockForReview", "function startReview", "function jumpToReviewEnd",
+               "function reviewEvents", "function takeReviewEvents", "function reviewActive"):
+        assert fn in js, fn
+    assert js.index('var REVIEW_STORE = "gm_review_queue"') < js.index("(function () {")
+
+
+def test_tutor_writes_skipped_at_command_time():
+    js = _js()
+    body = js[js.index("function setupEditLog"):]
+    handler = body[body.index("onCommandExecuted(function (cmd) {"):]
+    flag = handler.index("window.__PLAYBACK__")
+    assert flag < handler.index("_logBulk(")                              # before the bulk branch
+    assert flag < handler.index('"sheet.command.set-range-values"')      # before the typed-edit branch
+    before = body[body.index("onBeforeCommandExecute"):body.index("onCommandExecuted")]
+    assert "window.__PLAYBACK__" in before                                # _lastCmd not set during playback
+
+
+def test_player_selection_not_the_students():
+    js = _js()
+    body = js[js.index("function getActiveCellPosition"):]
+    assert body.index("reviewActive()") < body.index("getSelection()")
+
+
+def test_review_hides_formula_popup():
+    """Univer's formula help popup would cover the tutor's typing, so it is hidden while body.review-on."""
+    from assets.js.univer_sheets import get_univer_sheets_html
+
+    assert 'body.review-on [class~="univer-w-[250px]"]' in get_univer_sheets_html()
+
+
+def test_visual_hint_present():
+    """Get a hint draws review-style marks with the caption bubble, without the review lock or a layout change."""
+    from assets.js.univer_sheets import get_univer_sheets_html
+
+    js = _js()
+    assert "function showHintMarks" in js and "function hideHintMarks" in js
+    html = get_univer_sheets_html()
+    assert "body.hint-on #rv-bubble" in html
+    assert "body.hint-on #app" not in html and "body.hint-on #rv-bar" not in html
+
+
+def test_review_wheel_scrolls_but_does_not_zoom():
+    """The student may scroll the grid during the review; ctrl/cmd + wheel (zoom) stays blocked."""
+    from assets.js.univer_sheets import get_univer_sheets_html
+
+    js = _js()
+    blocked = js[js.index("var _RV_BLOCKED = ["):]
+    blocked = blocked[:blocked.index("];")]
+    assert '"wheel"' not in blocked
+    guard = js[js.index("function _rvBlock"):js.index("var _RV_BLOCKED")]
+    assert 'e.type === "wheel" && !e.ctrlKey && !e.metaKey' in guard
+    assert "pointer-events: none" in get_univer_sheets_html().split("body.review-on #rv-shield")[1].split("}")[0]
+
+
+def test_review_bubble_and_click_next():
+    """No autoplay: Next after every beat (pulsing rv-ready), no Pause button, no reading-time waits."""
+    from assets.js.univer_sheets import get_univer_sheets_html
+
+    js = _js()
+    assert "rv-pause" not in js and "_rvTogglePause" not in js and "_rvReadMs" not in js
+    assert 'ui.bubble.id = "rv-bubble"' in js and 'id="rv-caption-text"' in js
+    assert "function _rvPlaceBubble" in js and "function _rvBeatStarts" in js
+    assert '"beat_shown"' in js and '"next_clicked"' in js
+    assert '"rv-ready"' in js and "rv-next-pulse" in get_univer_sheets_html()
+    assert "commit: 1" in js[js.index("var _RV_SWITCHERS"):]

@@ -23,6 +23,7 @@ from modules.ai_chatbot_tutor import chat_with_tutor_with_llm
 from utils.tracing import TraceSession, log_lifecycle, log_user_message, log_sheet_snapshot
 from modules.data_generator import generate_synthetic_spreadsheet_data_with_llm
 from modules.exercise_generator import start_exercise_with_llm
+from modules.exercise_reviewer import make_review_script_with_llm
 from api_schemas import *
 from config import load_config
 from config.llm_steps import llm_settings_for
@@ -191,6 +192,20 @@ def start_exercise(request: StartExerciseRequest):
             llms=llms,
         )
         return result
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"detail": str(e)})
+
+
+@app.post("/review-script")
+def review_script(request: ReviewScriptRequest):
+    llm = get_llm(request.model_provider, request.model_name, step="exercise_review")
+    try:
+        with TraceSession("review_script", exercise_id=request.exercise_id or None) as trace_session:
+            script = make_review_script_with_llm(
+                llm, request.exercise_plan, request.attempt, request.sheet_preview,
+                trace_session=trace_session,
+            )
+        return {"script": script}
     except Exception as e:
         return JSONResponse(status_code=500, content={"detail": str(e)})
 

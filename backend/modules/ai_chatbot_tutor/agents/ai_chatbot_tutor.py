@@ -17,6 +17,9 @@ from modules.ai_chatbot_tutor.prompts.ai_chatbot_tutor import (
 	ai_tutor_chatbot_system_prompt,
 	ai_tutor_chatbot_task_prompt,
 	ai_tutor_exercise_task_prompt,
+	exercise_formula_line,
+	exercise_formula_rule,
+	exercise_review_done_rule,
 )
 
 
@@ -134,8 +137,14 @@ class AITutorChatbot(BaseAgent):
 				"sheet_snapshot": json.dumps(exercise_ctx.get("sheet_snapshot", {})),
 				"selection": json.dumps(exercise_ctx.get("selection")),
 				"current_step": json.dumps(exercise_ctx.get("current_step")),
-				"forbidden_formula": exercise_ctx.get("forbidden_formula") or "",
 			}
+			# After the review the formulas are no longer secret: drop the guard (G7/D-08 change).
+			if exercise_ctx.get("review_done"):
+				input_vars.update(formula_line="", formula_rule=exercise_review_done_rule, forbidden_formula="")
+			else:
+				forbidden = exercise_ctx.get("forbidden_formula") or ""
+				input_vars.update(formula_line=exercise_formula_line + forbidden,
+				                  formula_rule=exercise_formula_rule, forbidden_formula=forbidden)
 		else:
 			task_prompt = ai_tutor_chatbot_task_prompt
 			input_vars = {

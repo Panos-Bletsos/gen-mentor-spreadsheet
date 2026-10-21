@@ -1,20 +1,21 @@
-"""Static hint / answer helpers for the exercise page (D-08, D-09). No Streamlit import.
+"""Static hint helpers for the exercise page (D-09). No Streamlit import.
 
-Hint and answer come from what the exercise generator wrote for each step; no LLM call.
+The hint comes from what the exercise generator wrote for each step; no LLM call.
 """
 
 from __future__ import annotations
 
 import re
 
-from utils.step_check import MISTAKES, mistake_kinds
+from utils.review_script import LABEL_MAX, _a1_rc, _real_sheet, _resolve, canon_formula, cells_range, step_sheet
+from utils.step_check import _ALL_ROWS, ref_boxes
 
 HIGHLIGHT_COLOR = "#fff3cd"
 
 # Copy of backend/modules/ai_chatbot_tutor/formula_guard.py (separate venvs).
 BLOCKED_MSG = (
     "I can't give the formula for this step in chat. "
-    "Try the 'Get a hint' button, or 'Show answer' after it."
+    "Try the 'Get a hint' button, or 'Show answer' to see the tutor solve every step."
 )
 _REF = re.compile(r"([A-Z]{1,3})\d+")
 
@@ -38,7 +39,7 @@ def exercise_start_args(lesson: dict) -> tuple[str, str]:
 
 
 def step_formula(step: dict) -> str:
-    formula = step.get("formula") or ""
+    formula = canon_formula(step.get("formula") or "")  # a chained range (C2:C2:C9) as one range
     cells = step.get("cells") or []
     row = re.sub(r"^[A-Za-z]+", "", cells[0]) if cells else "2"
     return formula.replace("{row}", row)
@@ -51,17 +52,6 @@ def hint_text(step: dict, idx: int) -> str:
     return f"Hint for step {idx + 1}: {hint}"
 
 
-def answer_text(step: dict, idx: int) -> str:
-    cells = step.get("cells") or []
-    where = f" in {cells[0]}" if cells else ""
-    fill = ", then fill it down to the other highlighted cells" if len(cells) > 1 else ""
-    why = (step.get("explanation") or "").strip() or step.get("goal", "")
-    return (
-        f"Answer for step {idx + 1}: type `{step_formula(step)}`{where}{fill}.\n\n"
-        f"{why}\n\nType it into the sheet yourself."
-    )
-
-
 def step_highlight(step: dict) -> list[dict]:
     return [{"sheet": step.get("sheet", ""), "ranges": list(step.get("cells") or []), "color": HIGHLIGHT_COLOR}]
 
@@ -70,100 +60,85 @@ def can_hint(hinted, i: int) -> bool:
     return i not in hinted
 
 
-def can_answer(hinted, answered, i: int) -> bool:
-    return i in hinted and i not in answered
+# Visual hint: False = only the box over the step's cells, True = also point at the formula's inputs.
+HINT_POINT_INPUTS = True
+MAX_INPUTS = 3
 
 
-KIND_TEXT = {"wrong_function": "wrong function", "wrong_value": "wrong value",
-             "wrong_range": "wrong range", "no_formula": "a typed value instead of a formula"}
-KIND_MEANING = {
-    "wrong_function": "another function than the one needed",
-    "wrong_value": "the result was not right",
-    "wrong_range": "the formula did not cover the whole range (often a range that moved when filled down; $ keeps it fixed)",
-    "no_formula": "a number typed in, not a formula",
-}
+def data_last_rows(sheets: list[dict]) -> dict[str, int]:
+    """Per sheet name, the last row (1-based) holding a cell in the generated data."""
+    out = {}
+    for s in sheets or []:
+        rows = [_a1_rc(a1)[0] + 1 for a1 in (s.get("cells") or {}) if re.match(r"^[A-Za-z]{1,3}\d+$", a1)]
+        out[s.get("name", "")] = max(rows, default=1)
+    return out
 
 
-def _steps_word(idx) -> str:
-    nums = [str(i + 1) for i in idx]
-    return ("step " if len(nums) == 1 else "steps ") + ", ".join(nums)
+def _overlaps(a: dict, b: dict) -> bool:
+    return a["r1"] <= b["r2"] and b["r1"] <= a["r2"] and a["c1"] <= b["c2"] and b["c1"] <= a["c2"]
 
 
-def step_status_lines(steps, solved, answered, hinted=(), history=()) -> str:
-    """One line per step for the finish summary. Answered wins over solved, same as the step list.
+def _gap(a: dict, b: dict) -> int:
+    """Cells between two ranges (0 when they touch), to pick the input nearest the target."""
+    dr = max(a["r1"] - b["r2"], b["r1"] - a["r2"], 0)
+    dc = max(a["c1"] - b["c2"], b["c1"] - a["c2"], 0)
+    return dr + dc
 
-    Plan 12: solved after a hint is marked; done steps list their mistake kinds; open steps never do.
-    """
-    lines = []
-    for i, step in enumerate(steps):
-        if i in answered:
-            status = "answer shown (not the student's own work)."
-        elif i in solved:
-            status = "solved by the student (after a hint)." if i in hinted else "solved by the student."
-        else:
-            lines.append(f"Step {i + 1} ({step.get('goal', '')}): not done yet.")
+
+def _inputs(step: dict, sheet: str, sheet_sizes: dict, last_rows: dict) -> tuple[list[dict], list[str]]:
+    """The formula's refs on the step's sheet (as 0-based ranges) and the other sheets it reads.
+    Raises ValueError for a ref on an unknown sheet or outside the sheet."""
+    same, others = [], []
+    for s, c1, r1, c2, r2 in ref_boxes(step_formula(step), sheet):
+        real = _real_sheet(s, sheet_sizes)
+        if real is None:
+            raise ValueError(f"unknown sheet {s!r}")
+        if real != sheet:
+            if real not in others:
+                others.append(real)
             continue
-        kinds = mistake_kinds(history, i)
-        if kinds:
-            status += " Mistakes on the way: " + ", ".join(KIND_TEXT[k] for k in kinds)
-            status += ", then fixed." if i in solved and i not in answered else "."
-        lines.append(f"Step {i + 1} ({step.get('goal', '')}): {status}")
-    return "\n".join(lines)
+        if r2 >= _ALL_ROWS:   # whole column: only the data rows (row 2 to the last)
+            r1, r2 = 2, max(2, (last_rows or {}).get(sheet, 2))
+        rows, cols = sheet_sizes[sheet]
+        if c2 > cols or r2 > rows:
+            raise ValueError(f"ref outside sheet {sheet}")
+        same.append({"sheet": sheet, "r1": r1 - 1, "c1": c1 - 1, "r2": r2 - 1, "c2": c2 - 1})
+    return same, others
 
 
-def mistakes_by_kind(steps, solved, answered, history) -> str:
-    """One line per mistake kind (solved and answered steps only), or "none."."""
-    done = [i for i in range(len(steps)) if i in solved or i in answered]
-    lines = []
-    for k in MISTAKES:
-        idx = [i for i in done if k in mistake_kinds(history, i)]
-        if idx:
-            lines.append(f"- {KIND_TEXT[k]} ({KIND_MEANING[k]}): {_steps_word(idx)}")
-    return "\n".join(lines) or "none."
-
-
-def finish_instruction(steps, solved, answered, hinted=(), history=()) -> str:
-    return (
-        "[SYSTEM] The student has finished the exercise. Write the end-of-exercise feedback.\n"
-        'For this reply only, ignore the "1-3 sentences" and "do not recap" rules: '
-        "write 4-6 short, friendly sentences.\n\n"
-        "Step status:\n" + step_status_lines(steps, solved, answered, hinted, history) + "\n\n"
-        "Mistakes by kind (done steps only):\n" + mistakes_by_kind(steps, solved, answered, history) + "\n\n"
-        "How to write it:\n"
-        "- Praise only steps marked solved. Say which steps needed a hint, and for answered steps say the answer was shown.\n"
-        "- Coach on patterns: name each kind of mistake once with its steps, say if it was fixed, "
-        "and name one or two things to practise next.\n"
-        "- For steps not done yet, say they are still open and do not give their formula or say what is wrong with them.\n"
-        "- No links, no outside resources, no cell addresses.\n"
-        "- Do not say the exercise is complete unless every step is solved or answered."
-    )
-
-
-def finish_reply_ok(text, steps, solved, answered) -> bool:
-    """False for a blank or blocked reply, or one that holds the formula of any open step."""
-    text = (text or "").strip()
-    if not text or text == BLOCKED_MSG:
-        return False
-    return not any(leaks_formula(text, step_formula(s)) for i, s in enumerate(steps)
-                   if i not in solved and i not in answered)
-
-
-def finish_fallback(steps, solved, answered, hinted=(), history=()) -> str:
-    """Plain status summary when the Finish reply cannot be shown. No LLM, no formulas."""
-    groups = [
-        ("Solved on your own", [i for i in range(len(steps)) if i in solved and i not in answered and i not in hinted]),
-        ("Solved after a hint", [i for i in range(len(steps)) if i in solved and i not in answered and i in hinted]),
-        ("Answer shown", [i for i in range(len(steps)) if i in answered]),
-        ("Still open", [i for i in range(len(steps)) if i not in solved and i not in answered]),
-    ]
-    parts = ["Here is a short summary of your work."]
-    parts += [f"{label}: {_steps_word(idx)}." for label, idx in groups if idx]
-    notes = []
-    for i in range(len(steps)):
-        if i not in solved and i not in answered:
-            continue
-        fixed = " (fixed)" if i in solved and i not in answered else ""
-        notes += [f"{KIND_TEXT[k]} on step {i + 1}{fixed}" for k in mistake_kinds(history, i)]
-    if notes:
-        parts.append("Mistakes on the way: " + "; ".join(notes) + ".")
-    return " ".join(parts)
+def hint_marks(step: dict, idx: int, sheet_sizes: dict, first_sheet: str, last_rows: dict | None = None) -> dict:
+    """Marks for showHintMarks() in univer.js, in the shapes the review player draws.
+    Amber box over the step's cells, blue marks on up to 3 inputs on the same sheet, one blue arrow
+    from the nearest input to the first step cell. No formula text in any label."""
+    caption = hint_text(step, idx)
+    sheet = _real_sheet(step_sheet(step, first_sheet), sheet_sizes) or step_sheet(step, first_sheet)
+    cells = list(step.get("cells") or [])
+    if not cells:
+        return {"sheet": sheet, "caption": caption, "marks": []}
+    try:
+        target = _resolve(cells_range(cells), sheet, sheet_sizes)
+        first = _resolve(cells[0], sheet, sheet_sizes)
+    except (ValueError, AttributeError):
+        return {"sheet": sheet, "caption": caption, "marks": []}
+    box = {"type": "box", "range": target, "color": "amber", "label": f"step {idx + 1}"}
+    if not HINT_POINT_INPUTS:
+        return {"sheet": sheet, "caption": caption, "marks": [box]}
+    try:
+        refs, others = _inputs(step, sheet, sheet_sizes, last_rows)
+    except ValueError:
+        return {"sheet": sheet, "caption": caption, "marks": [box]}
+    picked = []
+    for g in refs:
+        if not _overlaps(g, target) and g not in picked and len(picked) < MAX_INPUTS:
+            picked.append(g)
+    if others:
+        box["label"] = (box["label"] + " · uses " + ", ".join(others))[:LABEL_MAX]
+    marks = [box]
+    for g in picked:
+        single = g["r1"] == g["r2"] and g["c1"] == g["c2"]
+        marks.append({"type": "circle", "range": g, "color": "blue"} if single
+                     else {"type": "box", "range": g, "color": "blue", "label": ""})
+    if picked:
+        near = min(picked, key=lambda g: _gap(g, first))
+        marks.append({"type": "arrow", "from": near, "to": first, "color": "blue"})
+    return {"sheet": sheet, "caption": caption, "marks": marks}

@@ -7,3 +7,6 @@ interactive_exercises: bool = True
 
 # Participant ID (D-02): odd -> group A, even -> group B. Set PARTICIPANT_ID when starting the frontend.
 participant_id: int = int(os.environ.get("PARTICIPANT_ID", "1"))
+
+# Interactive answer review: "1" skips the LLM and always plays the plain fallback script (browser checks).
+review_force_fallback: bool = os.environ.get("REVIEW_FORCE_FALLBACK") == "1"

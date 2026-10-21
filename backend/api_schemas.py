@@ -192,6 +192,13 @@ class StartExerciseRequest(BaseRequest):
     skill_gaps: list = []  # per-skill current→required deltas from skill gap analysis
 
 
+class ReviewScriptRequest(BaseRequest):
+    exercise_plan: dict
+    attempt: list
+    sheet_preview: dict = {}
+    exercise_id: Optional[str] = None
+
+
 class DeriveKnowledgePointsRequest(BaseModel):
     learner_profile: Any = ""
     learning_path: Any = []

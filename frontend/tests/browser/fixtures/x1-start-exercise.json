@@ -1,0 +1,249 @@
+{
+ "exercise_id": "x1-new-L8",
+ "exercise_plan": {
+  "exercise_type": "multi_step_analysis",
+  "scenario": "You are helping coordinate an Excel certification training program. A training audit sheet lists employee course enrollments, and you need to summarize enrollments by department, course, and status using multi-criteria formulas.",
+  "sheets": [
+   {
+    "name": "Training Audit",
+    "columns": [
+     "Employee",
+     "Department",
+     "Course",
+     "Status",
+     "Hours",
+     "Query Department",
+     "Query Course",
+     "Query Status",
+     "Matching Enrollments",
+     "Total Matching Hours",
+     "Pending Enrollments"
+    ],
+    "prefilled": [
+     "Employee",
+     "Department",
+     "Course",
+     "Status",
+     "Hours",
+     "Query Department",
+     "Query Course",
+     "Query Status"
+    ],
+    "student_fills": [
+     "Matching Enrollments",
+     "Total Matching Hours",
+     "Pending Enrollments"
+    ],
+    "expected_formula_template": "",
+    "constants": []
+   }
+  ],
+  "steps": [
+   {
+    "goal": "Count how many enrollment records match each query department, course, and status.",
+    "hint": "The question asks for a number of matching rows, so think about the multi-condition counting function. Pair each criteria range with the matching query cell on the same row.",
+    "sheet": "Training Audit",
+    "target": "Matching Enrollments",
+    "formula": "=COUNTIFS($B$2:$B$9,F{row},$C$2:$C$9,G{row},$D$2:$D$9,H{row})",
+    "explanation": "This counts only the records where department, course, and status all match the query row. Each condition is checked against its own column.",
+    "cells": [
+     "I2",
+     "I3",
+     "I4",
+     "I5",
+     "I6",
+     "I7",
+     "I8",
+     "I9"
+    ]
+   },
+   {
+    "goal": "Add the total training hours for records matching each query department, course, and status.",
+    "hint": "Now the result should add values from the Hours column, but only for rows that meet all the same conditions.",
+    "sheet": "Training Audit",
+    "target": "Total Matching Hours",
+    "formula": "=SUMIFS($E$2:$E$9,$B$2:$B$9,F{row},$C$2:$C$2:$C$9,G{row},$D$2:$D$9,H{row})",
+    "explanation": "This totals the Hours values only for records that meet every listed condition. The numeric column being added is separate from the criteria columns.",
+    "cells": [
+     "J2",
+     "J3",
+     "J4",
+     "J5",
+     "J6",
+     "J7",
+     "J8",
+     "J9"
+    ]
+   },
+   {
+    "goal": "Count pending enrollments for each query department and course, choosing the counting formula because the question asks \u201chow many.\u201d",
+    "hint": "Decide whether the question needs a row count or a total of hours. Use the status condition for Pending while still matching department and course.",
+    "sheet": "Training Audit",
+    "target": "Pending Enrollments",
+    "formula": "=COUNTIFS($B$2:$B$9,F{row},$C$2:$C$9,G{row},$D$2:$D$9,\"Pending\")",
+    "explanation": "This counts records for the selected department and course where the status is Pending. Because the result is a count of enrollments, it does not add the Hours column.",
+    "cells": [
+     "K2",
+     "K3",
+     "K4",
+     "K5",
+     "K6",
+     "K7",
+     "K8",
+     "K9"
+    ]
+   }
+  ],
+  "row_count": 8,
+  "difficulty": "beginner"
+ },
+ "spreadsheet_data": {
+  "sheets": [
+   {
+    "cells": {
+     "A1": "Employee",
+     "B1": "Department",
+     "C1": "Course",
+     "D1": "Status",
+     "E1": "Hours",
+     "F1": "Query Department",
+     "G1": "Query Course",
+     "H1": "Query Status",
+     "I1": "Matching Enrollments",
+     "J1": "Total Matching Hours",
+     "K1": "Pending Enrollments",
+     "A2": "Nina Patel",
+     "B2": "Operations",
+     "C2": "Excel Basics",
+     "D2": "Completed",
+     "E2": 4,
+     "F2": "Operations",
+     "G2": "Excel Basics",
+     "H2": "Completed",
+     "A3": "Marcus Reed",
+     "B3": "Operations",
+     "C3": "Excel Basics",
+     "D3": "Pending",
+     "E3": 4,
+     "F3": "Operations",
+     "G3": "Excel Basics",
+     "H3": "Pending",
+     "A4": "Elena Brooks",
+     "B4": "Sales",
+     "C4": "Pivot Tables",
+     "D4": "Pending",
+     "E4": 6,
+     "F4": "Sales",
+     "G4": "Pivot Tables",
+     "H4": "Pending",
+     "A5": "Omar Chen",
+     "B5": "Sales",
+     "C5": "Pivot Tables",
+     "D5": "Completed",
+     "E5": 6,
+     "F5": "Sales",
+     "G5": "Pivot Tables",
+     "H5": "Completed",
+     "A6": "Tessa Morgan",
+     "B6": "IT",
+     "C6": "Data Cleanup",
+     "D6": "Completed",
+     "E6": 5,
+     "F6": "IT",
+     "G6": "Data Cleanup",
+     "H6": "Completed",
+     "A7": "Leo Grant",
+     "B7": "IT",
+     "C7": "Data Cleanup",
+     "D7": "Pending",
+     "E7": 5,
+     "F7": "IT",
+     "G7": "Data Cleanup",
+     "H7": "Pending",
+     "A8": "Priya Shah",
+     "B8": "HR",
+     "C8": "Excel Basics",
+     "D8": "Pending",
+     "E8": 4,
+     "F8": "HR",
+     "G8": "Excel Basics",
+     "H8": "Pending",
+     "A9": "Jordan Ellis",
+     "B9": "HR",
+     "C9": "Charting Fundamentals",
+     "D9": "Completed",
+     "E9": 3,
+     "F9": "HR",
+     "G9": "Charting Fundamentals",
+     "H9": "Completed"
+    },
+    "name": "Training Audit",
+    "quality_passed": false,
+    "quality_reason": ""
+   }
+  ]
+ },
+ "expected_values": {
+  "Training Audit": {
+   "I2": 1,
+   "I3": 1,
+   "I4": 1,
+   "I5": 1,
+   "I6": 1,
+   "I7": 1,
+   "I8": 1,
+   "I9": 1,
+   "J2": 4.0,
+   "J3": 4.0,
+   "J4": 6.0,
+   "J5": 6.0,
+   "J6": 5.0,
+   "J7": 5.0,
+   "J8": 4.0,
+   "J9": 3.0,
+   "K2": 1,
+   "K3": 1,
+   "K4": 1,
+   "K5": 1,
+   "K6": 1,
+   "K7": 1,
+   "K8": 1,
+   "K9": 0
+  }
+ },
+ "tutor_message": "You\u2019re helping with an Excel certification training audit, where the goal is to make sense of employee course enrollments. On the **Training Audit** sheet, the data includes each employee\u2019s department, course, status, and hours, along with a set of query rows that describe what to look for. Your job is to summarize the enrollments that match those queries.\n\nYou\u2019ll fill in three result columns: **Matching Enrollments**, **Total Matching Hours**, and **Pending Enrollments**. This exercise is all about using multi-criteria formulas, so you\u2019ll need to match department, course, and status when counting or totaling records. Pay close attention to which formula fits the question: sometimes you need a count, and sometimes you need to add hours.\n\nStart on the **Training Audit** sheet in **cell I2** for **Matching Enrollments**, then work across the row and down the remaining rows as you go. If you get stuck, don\u2019t worry\u2014just ask, and I\u2019ll help you figure out which formula to use and why.",
+ "quality_summary": {
+  "quality_passed": false,
+  "sheets_failed": [
+   "Training Audit"
+  ],
+  "sheets": [
+   {
+    "name": "Training Audit",
+    "final_passed": false,
+    "judged": true,
+    "attempts": [
+     {
+      "attempt": 1,
+      "passed": false,
+      "reason": "The prefilled query criteria simply mirror each enrollment row, and every Department/Course/Status combination is unique. This makes Matching Enrollments always 1 and Total Matching Hours equal the same row's Hours, so the data does not meaningfully exercise multi-criteria counting or summing.",
+      "fix_instruction": "Change the enrollment records and/or query columns so at least some query combinations match multiple rows and at least one query matches zero rows. For example, duplicate a Department/Course/Status combination such as set B6=\"Sales\", C6=\"Excel Basics\", D6=\"Completed\", E6=2, and set one query row such as F7=\"IT\", G7=\"Pivot Tables\", H7=\"Completed\" where no record matches. Leave columns I:K blank for student formulas."
+     },
+     {
+      "attempt": 2,
+      "passed": true,
+      "reason": "",
+      "fix_instruction": ""
+     },
+     {
+      "attempt": 3,
+      "passed": true,
+      "reason": "",
+      "fix_instruction": ""
+     }
+    ]
+   }
+  ],
+  "expected_errors": []
+ }
+}

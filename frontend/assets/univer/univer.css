@@ -3,21 +3,36 @@ body {
 }
 
 #app {
-    height: calc(100% - 82px);
+    height: 100%;
     width: 100%;
 }
 
+/* Hidden on the exercise page; setupSelectionTracking still writes to it. */
 #cell-info {
-    display: flex;
+    display: none;
     align-items: center;
     gap: 8px;
-    padding: 8px 12px;
-    background: #dbeafe;
-    border-bottom: 1px solid #93c5fd;
-    min-height: 32px;
-    font-size: 14px;
-    color: #374151;
+    height: 26px;
+    padding: 0 10px;
+    background: #fff;
+    border-bottom: 1px solid #d1d1d6;
+    font-size: 12px;
+    color: #86868b;
     box-sizing: border-box;
+}
+
+#cell-info code.ref {
+    padding: 1px 6px;
+    border: 1px solid #d1d1d6;
+    border-radius: 4px;
+    background: #f5f5f7;
+    font-weight: 600;
+    color: #1d1d1f;
+}
+
+/* Export buttons hidden in the study; markup and functions kept. */
+#toolbar {
+    display: none !important;
 }
 
 #toolbar {
@@ -63,4 +78,77 @@ body {
     margin-left: auto;
     font-size: 12px;
     color: #888;
+}
+
+/* ---------- Tutor review board: banner on top, controls under the grid, caption bubble by the action ---------- */
+#rv-banner, #rv-bar, #rv-shield { display: none; }
+body.review-on #app { height: calc(100% - 68px); margin-top: 28px; }
+/* Univer 0.25.1 formula help + function list (no stable class): hidden while the tutor types, not for the student. */
+body.review-on [class~="univer-w-[250px]"] { display: none !important; }
+/* The shield lets the wheel through to the grid (the student may scroll); clicks and keys are blocked in univer.js. */
+body.review-on #rv-shield { display: block; position: fixed; inset: 0; z-index: 900; background: transparent; cursor: default; pointer-events: none; }
+body.review-on #rv-banner {
+    display: flex; align-items: center; position: fixed; top: 3px; left: 6px; right: 6px; height: 22px;
+    padding: 0 10px; border: 1px solid #f3d27a; border-radius: 6px; background: #fff6d9;
+    color: #6b4f00; font-size: 12.5px; font-weight: 600; z-index: 1000; box-sizing: border-box;
+}
+body.review-preparing #rv-banner::before {
+    content: ""; width: 11px; height: 11px; margin-right: 8px; border-radius: 50%;
+    border: 2px solid #e8c25a; border-top-color: transparent; animation: rv-spin 0.9s linear infinite;
+}
+@keyframes rv-spin { to { transform: rotate(360deg); } }
+body.review-on #rv-bar {
+    display: flex; align-items: center; position: fixed; left: 0; right: 0; bottom: 0; height: 40px;
+    padding: 0 6px; box-sizing: border-box; background: #fff; border-top: 1px solid #e5e5ea; z-index: 1000;
+}
+#rv-controls { display: flex; align-items: center; gap: 8px; height: 28px; flex: none; }
+#rv-controls button {
+    height: 26px; padding: 0 11px; border: 1px solid #c7c7cc; border-radius: 6px; background: #fff;
+    color: #1d1d1f; font: inherit; font-size: 12.5px; cursor: pointer;
+}
+#rv-controls button:hover:not(:disabled) { background: #f2f2f7; }
+#rv-controls button.rv-primary { background: #0071e3; border-color: #0071e3; color: #fff; font-weight: 600; }
+#rv-controls button.rv-primary:hover:not(:disabled) { background: #0062c4; }
+#rv-controls button:disabled { opacity: 0.45; cursor: default; }
+/* Next waits for the student after every beat: it pulses until clicked. */
+#rv-controls button.rv-primary.rv-ready { animation: rv-next-pulse 1.4s ease-in-out infinite; }
+@keyframes rv-next-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(0, 113, 227, 0.35); }
+    50% { box-shadow: 0 0 0 6px rgba(0, 113, 227, 0.35); }
+}
+#rv-dots { display: inline-flex; gap: 5px; margin-left: 6px; }
+#rv-dots i { width: 7px; height: 7px; border-radius: 50%; background: #d1d1d6; }
+#rv-dots i.seen { background: #8fbcf0; }
+#rv-dots i.on { background: #0071e3; }
+#rv-pos { color: #86868b; font-size: 12px; }
+#rv-marks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 950; overflow: visible; }
+#rv-tabs { position: fixed; inset: 0; pointer-events: none; z-index: 951; }
+.rv-tab {
+    position: absolute; transform: translateY(-100%); padding: 1px 6px; border-radius: 4px 4px 0 0;
+    color: #fff; font-size: 11px; font-weight: 600; line-height: 14px; white-space: nowrap;
+}
+.rv-tab.rv-tab-below { transform: none; border-radius: 0 0 4px 4px; }
+.rv-tab.rv-tab-in { transform: none; border-radius: 0 0 4px 0; }
+
+/* Caption bubble, placed by _rvPlaceBubble next to the range the caption is about. Also used by the visual hint. */
+#rv-bubble {
+    display: none; position: fixed; left: 0; top: 0; z-index: 1001; max-width: 280px; box-sizing: border-box;
+    padding: 9px 12px; border: 2px solid #ff9f0a; border-radius: 10px; background: #fff; color: #1d1d1f;
+    font-size: 14px; line-height: 19px; pointer-events: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+body.review-on #rv-bubble.rv-bubble-on, body.hint-on #rv-bubble.rv-bubble-on { display: block; }
+#rv-bubble .rv-tail {
+    position: absolute; width: 10px; height: 10px; background: #fff; border: 2px solid #ff9f0a; display: none;
+    transform: rotate(45deg);
+}
+#rv-bubble[data-side="below"] .rv-tail { display: block; top: -7px; border-right: none; border-bottom: none; }
+#rv-bubble[data-side="above"] .rv-tail { display: block; bottom: -7px; top: auto; border-left: none; border-top: none; }
+#rv-bubble[data-side="right"] .rv-tail { display: block; left: -7px; border-top: none; border-right: none; }
+#rv-bubble[data-side="left"] .rv-tail { display: block; right: -7px; left: auto; border-bottom: none; border-left: none; }
+#rv-bubble.rv-bubble-in { animation: rv-bubble-in 250ms ease-out, rv-bubble-glow 700ms ease-out 250ms; }
+@keyframes rv-bubble-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes rv-bubble-glow {
+    0% { box-shadow: 0 0 0 0 rgba(255, 159, 10, 0.65), 0 6px 18px rgba(0, 0, 0, 0.18); }
+    100% { box-shadow: 0 0 0 12px rgba(255, 159, 10, 0), 0 6px 18px rgba(0, 0, 0, 0.18); }
 }
