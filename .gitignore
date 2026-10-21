@@ -40,3 +40,7 @@ thesis/
 /.env
 tester-logs/
 tester-envs/
+
+# Local test seed with personal data (learner CV), and the review spike
+frontend/tests/browser/seeds/seed-L2-v2.json
+frontend/tests/browser/spike_review.js
