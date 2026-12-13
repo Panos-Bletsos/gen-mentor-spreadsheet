@@ -20,6 +20,7 @@ Then, with `IDS=<id1>,<id2>,...`:
 | `student_progress.py` | `/usr/bin/python3 scripts/analysis/findings/student_progress.py . $IDS` | Step outcomes (solved without a hint, solved after a hint, open at the review); mistakes by type; when students asked for help (hint or chat), including how many asked before any failed check. |
 | `after_failed_check.py` | `/usr/bin/python3 scripts/analysis/findings/after_failed_check.py . $IDS` | What the student did next after each failed check: checked again or solved the step with no help in between, or sent a chat message first, or asked for a hint first. Pooled and per participant. |
 | `review_pace.py` | `/usr/bin/python3 scripts/analysis/findings/review_pace.py . $IDS` | How students moved through the answer review: slides viewed, watch time, and how many Next clicks came within 2 s of the step being ready. |
+| `rate_intervals.py` | `/usr/bin/python3 scripts/analysis/findings/rate_intervals.py . $IDS` | 95% intervals (Wilson score interval) for the rates the other scripts print, pooled and per participant, with a check that the per-person counts add up to the pooled count. Runs the other findings scripts and reads their output. |
 
 `cw_common.py` holds the helpers the scripts share: repo root and participant list from the command line, event loading, and each participant's condition per lesson, read from the `group` field of their events.
 
