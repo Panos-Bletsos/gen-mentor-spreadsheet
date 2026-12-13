@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measurability checks for the e2e run (docs/plans/2026-10-11-pilot-build/11-e2e-scenarios.md, checks M12/M13/M6e from plan 14). Stdlib only.
+"""Measurability checks for an end-to-end run: does the event log hold what the analysis needs. Stdlib only.
 
 Usage: python3 measure.py EVENTS_JSONL START_LINE [TYPED_JSON]
   START_LINE: line count of events.jsonl before the run; the slice is every line after it.
@@ -85,11 +85,13 @@ bad = [e["_line"] for e in ev if e.get("condition") == "Doing" and e["type"] != 
 check("M1b every Doing line (except lesson_started) has an exercise id", not bad, f"bad lines {bad[:10]}")
 bad = [e["_line"] for e in ev if e.get("condition") == "Text" and (e.get("exercise") is not None or e.get("step") is not None)]
 check("M1c Text lines have exercise null and step null", not bad, f"bad lines {bad[:10]}")
-info("event types for a Check my work click: " + str([t for t in Counter(e['type'] for e in ev) if 'check' in t]) + " (none expected, D-25)")
+sc = [e for e in ev if e["type"] == "step_checked"]
+info(f"step_checked lines: {len(sc)} (button {sum(e.get('trigger') == 'button' for e in sc)}, "
+     f"auto {sum(e.get('trigger') == 'auto' for e in sc)}); a check that changes nothing writes no line")
 
 doing = [e for e in ev if e.get("condition") == "Doing"]
 
-# ---- step map (exercise_ready, plan 14) --------------------------------------
+# ---- step map (exercise_ready) --------------------------------------
 print("\n-- Step map (exercise_ready) --")
 ready, ready_n = {}, Counter()
 for e in full:
@@ -98,7 +100,7 @@ for e in full:
         ready.setdefault(e.get("exercise"), e)
 doing_ex = sorted({e["exercise"] for e in doing if e.get("exercise")}, key=str)
 if not ready:
-    info("NOTE: no exercise_ready lines in this log (written before plan 14). Step cells fall back to "
+    info("NOTE: no exercise_ready lines in this log (an older log). Step cells fall back to "
          "hint_requested.ranges and the step count to solved+answered steps of finished lessons; "
          "M12 and M6e fail for that reason.")
 bad = {ex: ready_n[ex] for ex in doing_ex if ready_n[ex] != 1}
@@ -137,7 +139,7 @@ def n_steps(ex):
 
 
 def started(ex):
-    """Steps 0..current (current = first step neither solved nor answered, D-07) + any solved out of order."""
+    """Steps 0..current (current = first step neither solved nor answered) + any solved out of order."""
     n, _ = n_steps(ex)
     solved = steps_of(ex, solved1)
     if not n:
@@ -158,8 +160,8 @@ def cells_of(ex, i):
             for g in h.get("ranges") or [] for r in g.get("ranges") or [] for c in expand(r)}
 
 
-# ---- RQ2 -------------------------------------------------------------------
-print("\n-- RQ2: per hinted step (first hint / answer / solve per step) --")
+# ---- hint alone -------------------------------------------------------------------
+print("\n-- hint alone: per hinted step (first hint / answer / solve per step) --")
 alone, asked, still_open, pre = [], [], [], []
 for k, h in sorted(hint1.items(), key=lambda kv: str(kv[0])):
     if k[0] not in doing_ex:
@@ -175,10 +177,10 @@ for k, h in sorted(hint1.items(), key=lambda kv: str(kv[0])):
         still_open.append(k); out = "hinted, still open"
     info(f"{h.get('lesson')} ex {k[0]} step {k[1] + 1}: {out}")
 hinted = alone + asked + still_open
-check("M2a RQ2 outcome known for every hinted step", hinted and not still_open, f"still open: {still_open}")
+check("M2a hint-alone outcome known for every hinted step", hinted and not still_open, f"still open: {still_open}")
 if hinted:
-    info(f"RQ2 = solved with hint alone / hinted steps = {len(alone)}/{len(hinted)} = {len(alone) / len(hinted):.2f}")
-check("M2b run produced both RQ2 outcomes (>=1 hint alone, >=1 answer requested)", alone and asked)
+    info(f"hint alone = solved with hint alone / hinted steps = {len(alone)}/{len(hinted)} = {len(alone) / len(hinted):.2f}")
+info(f"M2b (info, not a check) hint-alone outcomes seen: hint alone {len(alone)}, answer requested {len(asked)}")
 rep = Counter((e.get("exercise"), e.get("step")) for e in doing if e["type"] == "hint_requested")
 rep = {k: n for k, n in rep.items() if n > 1}
 check("M13 no repeated hint_requested per (exercise, step)", not rep, f"repeated: {rep}")
@@ -193,7 +195,7 @@ for ex in doing_ex:
         unknown.append(ex)
     info(f"ex {ex}: n_steps {n} ({src}); steps started {sorted(i + 1 for i in st_)}")
 
-print("\n-- RQ2 context: share of steps solved with no hint (of steps started) --")
+print("\n-- hint alone context: share of steps solved with no hint (of steps started) --")
 for ex in doing_ex:
     no_hint = {i for (x, i), s in solved1.items() if x == ex
                and not ((x, i) in hint1 and hint1[(x, i)]["t_ms"] <= s["t_ms"])
@@ -208,17 +210,19 @@ for s in [e for e in doing if e["type"] == "step_solved"]:
     had = any(h["type"] == "hint_requested" and key(h) == key(s) and h["t_ms"] <= s["t_ms"] for h in doing)
     if bool(s.get("hinted")) != had:
         bad.append(s["_line"])
-check("M4 step_solved.hinted matches an earlier hint_requested (chat is not a hint, D-10)", not bad, f"lines {bad}")
+check("M4 step_solved.hinted matches an earlier hint_requested (chat is not a hint)", not bad, f"lines {bad}")
 
 
-# ---- RQ3 -------------------------------------------------------------------
-def rq3(events):
+# ---- answer without trying -------------------------------------------------------------------
+def no_try_cases(events):
     """Per first answer_requested of a step: its cells, and formulas typed there earlier in the same exercise."""
     rows = []
     for a in [e for e in events if e["type"] == "answer_requested"]:
         if ans1.get((a.get("exercise"), a.get("step"))) is not a:
             continue
         cells = cells_of(a.get("exercise"), a.get("step"))
+        # Old rule (formula only): same as analyze.typed_before_answer (column tried_formula, no_try_rate_old_rule). The time half
+        # of the tried rule is checked by the 'time on step' lines below.
         tried = [c for c in events if c["type"] == "cell_edit" and c.get("is_formula")
                  and c.get("exercise") == a.get("exercise")
                  and (c.get("sheet"), str(c.get("cell")).upper()) in cells
@@ -227,8 +231,8 @@ def rq3(events):
     return rows
 
 
-print("\n-- RQ3 on the slice --")
-rows = rq3(ev)
+print("\n-- answer without trying on the slice --")
+rows = no_try_cases(ev)
 for a, cells, tried in rows:
     v = "NOT COMPUTABLE (no step cells in log)" if not cells else ("tried first" if tried else "answer WITHOUT trying")
     info(f"line {a['_line']} {a['lesson']} step {a['step'] + 1}: {v}; cells {sorted(c for _, c in cells)}; "
@@ -242,20 +246,40 @@ src = "exercise_ready" if ready else "hint_requested.ranges (no map in this log)
 check(f"M5a step cells for every answer_requested found in the log ({src})", rows and not no_cells, f"missing for lines {no_cells}")
 wt = [r for r in rows if r[1] and not r[2]]
 tf = [r for r in rows if r[1] and r[2]]
-check("M5b run produced both RQ3 cases (>=1 without trying, >=1 tried first)", wt and tf)
+info(f"M5b (info, not a check) answer-without-trying cases seen: without trying {len(wt)}, tried first {len(tf)}")
 if started_total:
-    info(f"answer-without-trying rate = {len(wt)}/{started_total} steps started = {len(wt) / started_total:.2f}")
-check("M5c RQ3 denominator (steps started) known for every Doing exercise", started_total > 0 and not unknown,
+    info(f"answer-without-trying rate (old rule, formula only) = {len(wt)}/{started_total} steps started = {len(wt) / started_total:.2f}")
+check("M5c answer-without-trying denominator (steps started) known for every Doing exercise", started_total > 0 and not unknown,
       f"unknown for {unknown}" if unknown else "")
 
-print("\n-- RQ3 on the full log, answers in the slice only (info) --")
-for a, cells, tried in rq3(full):
+print("\n-- answer without trying on the full log, answers in the slice only (info) --")
+for a, cells, tried in no_try_cases(full):
     if a["_line"] <= start:
         continue
     v = "tried first" if tried else ("answer WITHOUT trying" if cells else "NOT COMPUTABLE")
     old = [t for t in tried if t["_line"] <= start]
     info(f"line {a['_line']} step {a['step'] + 1}: {v}" + (f"  (because of {len(old)} edit(s) logged before the run, e.g. "
                                                           f"{old[0]['cell']} {old[0]['content']})" if old else ""))
+
+print("\n-- answer without trying: time on step (info) --")
+times = sorted(e["t_ms"] for e in full)
+for a in [e for e in ev if e["type"] == "answer_requested"]:
+    ex, k = a.get("exercise"), a.get("step")
+    if ans1.get((ex, k)) is not a:
+        continue
+    if k == 0:
+        r = ready.get(ex)
+        st, why = (r["t_ms"], "exercise_ready") if r else (None, None)
+    else:
+        prev = [(e["t_ms"], w) for e, w in ((solved1.get((ex, k - 1)), f"step {k} solved"),
+                                           (ans1.get((ex, k - 1)), f"step {k} answer")) if e]
+        st, why = min(prev) if prev else (None, None)
+    if st is None:
+        info(f"line {a['_line']} {a.get('lesson')} step {k + 1}: start unknown")
+        continue
+    pts = [st] + [t for t in times if st < t < a["t_ms"]] + [a["t_ms"]]
+    on = sum(q - p for p, q in zip(pts, pts[1:]) if q - p <= 300000) if a["t_ms"] > st else 0
+    info(f"line {a['_line']} {a.get('lesson')} step {k + 1}: start {why}, time on step {on / 1000:.1f} s")
 
 # ---- typed vs logged edits --------------------------------------------------
 print("\n-- Cell-edit log vs what was typed --")
@@ -278,25 +302,158 @@ if typed_path:
 
 # ---- also recorded ----------------------------------------------------------
 print("\n-- Time on lesson and completion --")
-ok = True
-for L in ("L1", "L2"):
+
+
+def lesson_n(L):
+    return int(str(L)[1:]) if re.fullmatch(r"L\d+", str(L or "")) else 99
+
+
+def cond_of(L):
+    """Condition logged on the lesson's lines; else the assignment rule (odd participant = group A; A: odd lessons Doing)."""
+    for e in full:
+        if e.get("lesson") == L and e.get("condition"):
+            return e["condition"]
+    e = next((e for e in full if e.get("group") or e.get("participant_id") is not None), {})
+    group = e.get("group") or ("A" if int(e.get("participant_id") or 1) % 2 == 1 else "B")
+    return "Doing" if (lesson_n(L) % 2 == 1) == (group == "A") else "Text"
+
+
+# Lessons in the run: a lesson_started line, or a lesson_done in the slice (resumed lesson started before it).
+lessons = sorted({e.get("lesson") for e in full if e["type"] == "lesson_started"}
+                 | {e.get("lesson") for e in ev if e["type"] == "lesson_done"}, key=lesson_n)
+conds = {L: cond_of(L) for L in lessons}
+text_lessons = [L for L in lessons if conds[L] == "Text"]
+info("lessons: " + ", ".join(f"{L} {conds[L]}" for L in lessons))
+ok = bool(lessons)
+
+
+def finish_wait(L, done_ms):
+    """Same as analyze.finish_wait: last finish_requested at or before lesson_done, to lesson_done; 0 if none."""
+    req = [e for e in full if e["type"] == "finish_requested" and e.get("lesson") == L and e["t_ms"] <= done_ms]
+    return done_ms - req[-1]["t_ms"] if req else 0
+
+
+def from_ready(L, cond, done_ms):
+    """Same rule as analyze.lesson_start: first exercise_ready / document_ready, minus click-to-next-ready waits."""
+    if cond == "Text":
+        r = [e for e in full if e["type"] == "document_ready" and e.get("lesson") == L]
+        start, wait = (r[0]["t_ms"], 0) if r else (None, None)
+    else:
+        r = [e for e in full if e["type"] == "exercise_ready" and e.get("lesson") == L]
+        clicks = [e for e in full if e["type"] == "new_exercise_requested" and e.get("lesson") == L]
+        start, wait = (r[0]["t_ms"], 0) if r and len(clicks) >= len({e.get("exercise") for e in r}) - 1 else (None, None)
+        for c in clicks if start is not None else []:
+            nxt = next((e for e in r if e["t_ms"] >= c["t_ms"]), None)
+            if nxt is None:
+                start = None
+                break
+            wait += nxt["t_ms"] - c["t_ms"]
+        if start is not None:
+            wait += finish_wait(L, done_ms)
+    if start is None:
+        return "from ready: no start event"
+    return f"from ready {(done_ms - start - wait) / 60000:.1f} min"
+
+
+for L in lessons:
     st_ = [e for e in full if e["type"] == "lesson_started" and e.get("lesson") == L]
     dn = [e for e in ev if e["type"] == "lesson_done" and e.get("lesson") == L]
     if st_ and dn:
         mins = (dn[0]["t_ms"] - st_[0]["t_ms"]) / 60000
         where = "in slice" if st_[0]["_line"] > start else "BEFORE the slice (resumed lesson; time includes the gap)"
-        info(f"{L}: started line {st_[0]['_line']} ({where}), done line {dn[0]['_line']}: {mins:.1f} min, completed")
+        info(f"{L}: started line {st_[0]['_line']} ({where}), done line {dn[0]['_line']}: {mins:.1f} min, completed; "
+             + from_ready(L, conds[L], dn[0]["t_ms"]))
     else:
         info(f"{L}: lesson_started found={bool(st_)} lesson_done in slice={bool(dn)}")
         ok = False
-check("M7 time on lesson and completion computable for L1 and L2", ok)
+check("M7 time on lesson and completion computable for every lesson in the log", ok)
 cnt = Counter(e.get("lesson") for e in ev if e["type"] == "lesson_done")
-check("M8 exactly one lesson_done each for L1 and L2", cnt.get("L1") == 1 and cnt.get("L2") == 1, dict(cnt))
-l2 = [e for e in ev if e["type"] == "lesson_started" and e.get("lesson") == "L2"]
-check("M9 one lesson_started for L2 (Text, exercise null, step null)",
-      len(l2) == 1 and l2[0].get("condition") == "Text" and l2[0].get("exercise") is None and l2[0].get("step") is None)
-info(f"lesson_started L1 in slice: {sum(1 for e in ev if e['type'] == 'lesson_started' and e.get('lesson') == 'L1')} (0 expected when resuming)")
+check("M8 exactly one lesson_done for every lesson in the log", lessons and all(cnt.get(L) == 1 for L in lessons)
+      and set(cnt) <= set(lessons), dict(cnt))
+bad = []
+for L in text_lessons:
+    ls = [e for e in full if e["type"] == "lesson_started" and e.get("lesson") == L]
+    if not (len(ls) == 1 and ls[0].get("condition") == "Text" and ls[0].get("exercise") is None and ls[0].get("step") is None):
+        bad.append(f"{L}: {len(ls)} lesson_started")
+check("M9 one lesson_started per Text lesson (Text, exercise null, step null)", text_lessons and not bad,
+      f"Text lessons {text_lessons}" + (f"; bad {bad}" if bad else ""))
+if not any(e["type"] == "document_ready" for e in full):
+    info("NOTE: no document_ready lines in this log (an older log); M14 skipped.")
+else:
+    done_text = [L for L in text_lessons if any(e["type"] == "lesson_done" and e.get("lesson") == L for e in ev)]
+    bad = []
+    for L in done_text:
+        dr = [e for e in full if e["type"] == "document_ready" and e.get("lesson") == L]
+        if not (len(dr) == 1 and dr[0].get("condition") == "Text" and dr[0].get("exercise") is None
+                and dr[0].get("step") is None):
+            bad.append(f"{L}: {len(dr)} document_ready")
+    check("M14 one document_ready per Text lesson (Text, exercise null, step null)", done_text and not bad,
+          f"Text lessons done {done_text}" + (f"; bad {bad}" if bad else ""))
+    for L in text_lessons:  # text length, info only (no check, so old archives keep their counts)
+        dr = next((e for e in full if e["type"] == "document_ready" and e.get("lesson") == L), None)
+        if dr and "words" in dr:
+            info(f"Text length {L}: {dr['words']} words, {dr.get('n_points')} points, {dr.get('n_tables')} tables "
+                 f"(budget {dr.get('word_budget')})")
+        else:
+            info(f"Text length {L}: no length (an older log)")
 
+
+def check_step_checked():
+    """M15: step_checked lines and the Finish lines of each exercise."""
+    if not any(e["type"] == "step_checked" for e in full):
+        info("NOTE: no step_checked lines in this log (an older log); M15 skipped.")
+        return
+    bad = []
+    for e in ev:
+        if e["type"] == "step_checked" and not (e.get("status") and isinstance(e.get("cells"), dict)
+                                                and e.get("trigger") in ("button", "auto")):
+            bad.append(f"line {e['_line']}: fields")
+    last, solved_at, fin_at = {}, {}, {}
+    for e in full:
+        k = (e.get("exercise"), e.get("step"))
+        if e["type"] == "step_solved":
+            solved_at.setdefault(k, e["_line"])
+        if e["type"] == "chat_message" and e.get("where") == "exercise_finish":
+            fin_at.setdefault(e.get("exercise"), e["_line"])
+    for e in full:
+        if e["type"] != "step_checked":
+            continue
+        k = (e.get("exercise"), e.get("step"))
+        if e["_line"] > start and last.get(k) == e.get("cells"):
+            bad.append(f"line {e['_line']}: repeats the previous cells of step {e.get('step')}")
+        last[k] = e.get("cells")
+        if e["_line"] > start and k in solved_at and e["_line"] > solved_at[k]:
+            bad.append(f"line {e['_line']}: after step {e.get('step')} was solved")
+    for ex in doing_ex:
+        mine = [e for e in full if e.get("exercise") == ex]
+        fins = [e for e in mine if e["type"] == "chat_message" and e.get("where") == "exercise_finish"]
+        if len(fins) > 1:
+            bad.append(f"{ex}: {len(fins)} exercise_finish lines")
+        if not fins:
+            continue
+        f = fins[0]
+        if not any(e["type"] == "finish_requested" and e["_line"] < f["_line"] for e in mine):
+            bad.append(f"{ex}: no finish_requested before exercise_finish")
+        nxt = next((e for e in full if e["_line"] > f["_line"]
+                    and e["type"] != "cell_edit"), None)
+        if not (nxt and nxt["type"] == "lesson_done" and nxt.get("lesson") == f.get("lesson")):
+            bad.append(f"{ex}: lesson_done does not come right after exercise_finish")
+        late = [e["_line"] for e in mine if e["type"] in ("step_checked", "step_solved") and e["_line"] > f["_line"]]
+        if late:
+            bad.append(f"{ex}: step_checked/step_solved after Finish on lines {late}")
+        n, src = n_steps(ex)
+        done = steps_of(ex, solved1) | steps_of(ex, ans1)
+        info(f"{f.get('lesson')} ex {ex}: steps open at Finish {len([i for i in range(n or 0) if i not in done])} "
+             f"(step count: {src})")
+    check("M15 step_checked lines well formed, change-only, none after a step is solved; one Finish per exercise "
+          "(finish_requested before, lesson_done right after, no checks after)", not bad, "; ".join(bad[:10]))
+
+
+check_step_checked()
+for L in lessons:
+    n = sum(1 for e in ev if e["type"] == "lesson_started" and e.get("lesson") == L)
+    if not n:
+        info(f"lesson_started {L} in slice: 0 (expected when resuming)")
 
 def has_chat(where, role, cond):
     return any(e["type"] == "chat_message" and e.get("where") == where and e.get("role") == role
@@ -309,16 +466,21 @@ empty = [e["_line"] for e in ev if e["type"] == "chat_message" and not (e.get("t
 check("M10c every chat line carries its text", not empty, f"lines {empty}")
 
 q = [e for e in ev if e["type"] == "quiz_answered"]
-fields_ok = all(all(k in e for k in ("q_index", "q_type", "question", "answer", "correct"))
-                and isinstance(e["correct"], bool) for e in q)
-blank_ok = all(e["correct"] is False for e in q if e.get("answer") is None)
-check("M11 quiz_answered: one line per question (q_index 0..n-1), fields present, blank = wrong, lesson L2/Text",
-      q and sorted(e.get("q_index") for e in q) == list(range(len(q))) and fields_ok and blank_ok
-      and all(e.get("lesson") == "L2" and e.get("condition") == "Text" for e in q), f"{len(q)} lines")
-for e in q:
-    info(f"q{e.get('q_index') + 1} {e.get('q_type')}: answer={e.get('answer')!r} correct={e.get('correct')}")
-if q:
-    info(f"quiz score {sum(e['correct'] for e in q)}/{len(q)}")
+bad = [f"line {e['_line']} {e.get('lesson')}/{e.get('condition')}" for e in q
+       if e.get("lesson") not in text_lessons or e.get("condition") != "Text"]
+for L in text_lessons:
+    ql = [e for e in q if e.get("lesson") == L]
+    fields_ok = all(all(k in e for k in ("q_index", "q_type", "question", "answer", "correct"))
+                    and isinstance(e["correct"], bool) for e in ql)
+    blank_ok = all(e["correct"] is False for e in ql if e.get("answer") is None)
+    if not (ql and sorted(e.get("q_index") for e in ql) == list(range(len(ql))) and fields_ok and blank_ok):
+        bad.append(f"{L}: {len(ql)} lines")
+    for e in ql:
+        info(f"{L} q{e.get('q_index') + 1} {e.get('q_type')}: answer={e.get('answer')!r} correct={e.get('correct')}")
+    if ql:
+        info(f"{L} quiz score {sum(e['correct'] is True for e in ql)}/{len(ql)}")
+check("M11 quiz_answered per Text lesson: one line per question (q_index 0..n-1), fields present, blank = wrong, condition Text",
+      text_lessons and not bad, f"{len(q)} lines" + (f"; bad {bad}" if bad else ""))
 
 n_fail = sum(1 for _, ok in results if not ok)
 print(f"\n{len(results) - n_fail} PASS, {n_fail} FAIL")

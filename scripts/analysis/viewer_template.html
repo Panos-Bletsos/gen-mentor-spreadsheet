@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Participant Trace Viewer</title>
+<link rel="icon" href="data:,">
+<style>
+/* Layout: page header, segmented switch, then one window per view */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --surface-2:#eef1f5; --surface-3:#e4e8ef; --line:#dbe0e8; --fg:#172031; --muted:#5b6678; --faint:#8a94a4;
+  --accent:#2d66d3; --accent-bg:#e6eefc;
+  --doing:#5552cf; --doing-bg:#ecebfb; --text-c:#b06e06; --text-bg:#fbf1dc;
+  --ok:#1d8656; --ok-bg:#e2f4ea; --bad:#c43f37; --bad-bg:#fbe7e5; --warn:#a96d10; --warn-bg:#fcf0d8;
+  --llm:#0d8486; --llm-bg:#ddf2f2; --chat:#8a4fc2; --chat-bg:#f2e9fb; --review:#c2508a; --review-bg:#fae8f1;
+  --shadow:0 1px 2px rgba(20,30,50,.06),0 4px 16px rgba(20,30,50,.06);
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e131a; --surface:#151b24; --surface-2:#1b222d; --surface-3:#232c39; --line:#29323f; --fg:#e4e9f0; --muted:#94a0b2; --faint:#6c7889;
+  --accent:#78a2f2; --accent-bg:#1b2a45;
+  --doing:#a19ff3; --doing-bg:#24234a; --text-c:#e3a948; --text-bg:#35290f;
+  --ok:#52c48d; --ok-bg:#12301f; --bad:#f2817a; --bad-bg:#3b1b19; --warn:#e2ae55; --warn-bg:#352812;
+  --llm:#45c6c7; --llm-bg:#0f2f31; --chat:#c59bf0; --chat-bg:#2c1e3d; --review:#ee8cbc; --review-bg:#3a1a2b;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 16px rgba(0,0,0,.25); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e131a; --surface:#151b24; --surface-2:#1b222d; --surface-3:#232c39; --line:#29323f; --fg:#e4e9f0; --muted:#94a0b2; --faint:#6c7889;
+  --accent:#78a2f2; --accent-bg:#1b2a45;
+  --doing:#a19ff3; --doing-bg:#24234a; --text-c:#e3a948; --text-bg:#35290f;
+  --ok:#52c48d; --ok-bg:#12301f; --bad:#f2817a; --bad-bg:#3b1b19; --warn:#e2ae55; --warn-bg:#352812;
+  --llm:#45c6c7; --llm-bg:#0f2f31; --chat:#c59bf0; --chat-bg:#2c1e3d; --review:#ee8cbc; --review-bg:#3a1a2b;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 16px rgba(0,0,0,.25); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;line-height:1.45;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 48px}
+.wrap{max-width:1360px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1{font-size:24px;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:15px;margin:0}
+.lede{color:var(--muted);max-width:70ch;margin:6px 0 0}
+.mono{font-family:var(--mono);font-size:12px}
+.num{font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:inline-flex;background:var(--surface-3);border-radius:9px;padding:3px;gap:2px;align-self:flex-start;flex-wrap:wrap}
+.seg button{border:0;background:transparent;padding:7px 14px;border-radius:7px;cursor:pointer;font-weight:500;color:var(--muted)}
+.seg button[aria-selected="true"]{background:var(--surface);color:var(--fg);box-shadow:var(--shadow)}
+/* product window */
+.win{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;min-width:0}
+.bar{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface-2);flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px}
+.logo i{width:18px;height:18px;border-radius:5px;background:var(--accent);display:inline-block;position:relative}
+.logo i::after{content:"";position:absolute;inset:5px 4px;border-left:2px solid var(--surface);border-bottom:2px solid var(--surface)}
+.crumbs{color:var(--muted);font-size:13px}
+.crumbs b{color:var(--fg);font-weight:500}
+.sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:500;white-space:nowrap;background:var(--surface-3);color:var(--muted)}
+.pill.doing{background:var(--doing-bg);color:var(--doing)}
+.pill.text{background:var(--text-bg);color:var(--text-c)}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.llm{background:var(--llm-bg);color:var(--llm)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:5px 10px;cursor:pointer;font-size:12.5px}
+.btn:hover{border-color:var(--faint)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+select{font:inherit;font-size:12.5px;padding:5px 8px;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
+.label{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.scroll-x{overflow-x:auto}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:12px;line-height:1.55}
+
+/* ---------- overview grid ---------- */
+.ov{padding:16px;display:flex;flex-direction:column;gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.kpi-h{display:flex;align-items:center;gap:8px}
+.kpi-h b{font-size:15px}
+.kpi-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
+.kpi-g div{display:flex;flex-direction:column}
+.kpi-g span{font-size:11px;color:var(--faint)}
+.kpi-g strong{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi-g small{font-size:11.5px;color:var(--muted);font-weight:400}
+.matrix{border-collapse:separate;border-spacing:4px;min-width:1040px;width:100%}
+.matrix th{font-size:11px;color:var(--faint);font-weight:600;text-align:left;padding:2px 4px}
+.matrix th.l{text-align:center}
+.matrix th small{display:block;font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px;margin:0 auto}
+.rowh{font-weight:600;white-space:nowrap;padding-right:8px}
+.rowh small{display:block;font-weight:400;color:var(--muted);font-size:11.5px}
+.cell{border-radius:8px;padding:7px 8px;cursor:pointer;border:1px solid transparent;vertical-align:top;min-width:86px;font-variant-numeric:tabular-nums;text-align:left}
+.cell.doing{background:var(--doing-bg)}
+.cell.text{background:var(--text-bg)}
+.cell:hover{border-color:var(--faint)}
+.cell.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.cell .m{font-size:16px;font-weight:600}
+.cell .m em{font-style:normal;font-size:11px;color:var(--muted);font-weight:400}
+.cell .s{font-size:11px;color:var(--muted);line-height:1.35}
+.cell .dots{display:flex;gap:3px;margin-top:4px}
+.cell .dots i{width:9px;height:9px;border-radius:2px;background:var(--ok)}
+.cell .dots i.h{background:var(--warn)}
+.cell .dots i.x{background:var(--bad)}
+.cell.final{background:var(--surface-2)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);align-items:center}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.drill{border:1px solid var(--line);border-radius:10px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);overflow:hidden}
+.drill-h{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--surface-2);flex-wrap:wrap}
+.drill-h b{font-size:15px}
+.drill section{padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.drill section+section{border-left:1px solid var(--line)}
+table.t{border-collapse:collapse;width:100%;font-size:12.5px}
+table.t th{text-align:left;font-size:11px;color:var(--faint);font-weight:600;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.t td{padding:6px;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}
+table.t tr:last-child td{border-bottom:0}
+.counts{display:flex;gap:6px;flex-wrap:wrap}
+.calls{display:flex;flex-direction:column;gap:6px}
+.call{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:12.5px;padding:6px 8px;border-radius:7px;background:var(--surface-2)}
+.call .bar2{grid-column:1/-1;height:4px;border-radius:2px;background:var(--surface-3);overflow:hidden}
+.call .bar2 i{display:block;height:100%;background:var(--llm)}
+
+/* ---------- session timeline ---------- */
+.tl{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:640px}
+.tl-side{border-right:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:14px;background:var(--surface-2)}
+.who{display:flex;flex-direction:column;gap:4px}
+.who button{display:flex;justify-content:space-between;align-items:center;border:1px solid transparent;background:transparent;border-radius:7px;padding:7px 9px;cursor:pointer;text-align:left}
+.who button[aria-pressed="true"]{background:var(--surface);border-color:var(--line);box-shadow:var(--shadow)}
+.who button span{font-size:11.5px;color:var(--muted)}
+.jump{display:flex;flex-direction:column;gap:2px}
+.jump a{display:flex;justify-content:space-between;gap:6px;color:var(--fg);text-decoration:none;font-size:12.5px;padding:4px 8px;border-radius:6px}
+.jump a:hover{background:var(--surface)}
+.jump a i{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:6px}
+.tl-main{min-width:0;display:flex;flex-direction:column}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);align-items:center;position:sticky;top:0;background:var(--surface);z-index:2}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip i{width:8px;height:8px;border-radius:50%}
+.chip[aria-pressed="false"]{color:var(--faint);background:var(--surface-2)}
+.chip[aria-pressed="false"] i{opacity:.35}
+.chip span{color:var(--faint);font-size:11px}
+.tl-body{padding:6px 16px 20px;overflow:auto;max-height:760px}
+.grp{margin-top:12px}
+.grp-h{display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer;border:0;background:transparent;width:100%;text-align:left;flex-wrap:wrap}
+.grp-h b{font-size:14px}
+.grp-h .caret{width:16px;color:var(--faint);transition:transform .15s}
+.grp[data-open="false"] .caret{transform:rotate(-90deg)}
+.grp[data-open="false"] .rows{display:none}
+.grp-h .stat{font-size:12px;color:var(--muted)}
+.rows{position:relative;padding-left:0}
+.ev{display:grid;grid-template-columns:64px 22px minmax(0,1fr) auto;gap:0 8px;align-items:start;cursor:pointer;border-radius:7px;padding:5px 6px;position:relative}
+.ev:hover{background:var(--surface-2)}
+.ev .tm{font-family:var(--mono);font-size:11.5px;color:var(--faint);padding-top:2px}
+.ev .dot{width:22px;display:flex;justify-content:center;padding-top:5px;position:relative;align-self:stretch}
+.ev .dot::before{content:"";position:absolute;top:0;bottom:-10px;left:10px;width:2px;background:var(--line)}
+.ev .dot i{width:10px;height:10px;border-radius:50%;position:relative;border:2px solid var(--surface);box-sizing:content-box}
+.ev .ttl{min-width:0;font-size:13px}
+.ev .ttl code{font-family:var(--mono);font-size:12px;background:var(--surface-3);padding:1px 5px;border-radius:4px}
+.ev .ttl .ty{font-family:var(--mono);font-size:11px;color:var(--faint);margin-right:6px}
+.ev .rt{font-size:11.5px;color:var(--muted);white-space:nowrap;padding-top:2px;display:flex;gap:6px;align-items:center}
+.ev.llm{background:var(--llm-bg)}
+.ev.llm:hover{filter:brightness(.98)}
+.ev .det{grid-column:3/5;display:none;margin:6px 0 4px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:10px 12px;flex-direction:column;gap:8px;cursor:auto}
+.ev.open .det{display:flex}
+.durbar{display:inline-block;height:6px;border-radius:3px;background:var(--llm)}
+.bubble{padding:8px 10px;border-radius:8px;font-size:13px;max-width:70ch}
+.bubble.u{background:var(--surface-2)}
+.bubble.a{background:var(--chat-bg)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;font-size:12.5px}
+.kv span{color:var(--faint)}
+.box{background:var(--surface-2);border-radius:7px;padding:8px 10px;max-height:220px;overflow:auto}
+
+/* ---------- trace explorer ---------- */
+.tx{display:grid;grid-template-columns:290px minmax(0,1fr) minmax(0,420px);height:720px}
+.tx>div{min-width:0;min-height:0;display:flex;flex-direction:column}
+.tx-list{border-right:1px solid var(--line)}
+.tx-filters{padding:10px;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.tx-filters select{flex:1 1 120px;min-width:0}
+.tx-items{overflow:auto;flex:1}
+.tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:12.5px;border-left:3px solid transparent}
+.tr:hover{background:var(--surface-2)}
+.tr.sel{background:var(--accent-bg);border-left-color:var(--accent)}
+.tr .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr .sub{color:var(--muted);font-size:11.5px}
+.tr .r{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:11.5px}
+.tx-mid{border-right:1px solid var(--line)}
+.pane-h{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.pane-h .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wf{overflow:auto;flex:1;padding:8px 0}
+.axis{display:grid;grid-template-columns:210px minmax(0,1fr);padding:0 14px 6px;font-size:10.5px;color:var(--faint);font-family:var(--mono)}
+.axis .ticks{position:relative;height:14px}
+.axis .ticks span{position:absolute;transform:translateX(-50%)}
+.axis .ticks span:first-child{transform:none}
+.sp-row{display:grid;grid-template-columns:210px minmax(0,1fr);padding:4px 14px;cursor:pointer;align-items:center;gap:0}
+.sp-row:hover{background:var(--surface-2)}
+.sp-row.sel{background:var(--accent-bg)}
+.sp-name{font-size:12.5px;min-width:0;padding-right:10px}
+.sp-name b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-name span{display:block;font-family:var(--mono);font-size:10.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-track{position:relative;height:30px;background-image:linear-gradient(to right,var(--line) 1px,transparent 1px);background-size:25% 100%}
+.sp-bar{position:absolute;top:6px;height:18px;border-radius:4px;font-size:10.5px;color:var(--surface);display:flex;align-items:center;padding:0 6px;white-space:nowrap;overflow:visible;font-variant-numeric:tabular-nums;min-width:3px}
+.sp-bar em{font-style:normal;position:absolute;left:calc(100% + 6px);color:var(--muted)}
+.sp-bar.lft em{left:auto;right:calc(100% + 6px)}
+.sp-bar.fail{background-image:repeating-linear-gradient(45deg,transparent 0 5px,rgba(255,255,255,.25) 5px 10px)}
+.tx-det .tabs{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{border:0;background:transparent;padding:9px 10px;font-size:12.5px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent);font-weight:500}
+.tab-body{overflow:auto;flex:1;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.msg{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.msg .role{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;padding:5px 10px;background:var(--surface-2);color:var(--muted);display:flex;justify-content:space-between}
+.msg pre{padding:8px 10px;max-height:260px;overflow:auto}
+.tokrow{display:flex;gap:6px;flex-wrap:wrap}
+.snap{border-collapse:collapse;font-size:11px;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.snap th,.snap td{border:1px solid var(--line);padding:3px 6px;white-space:nowrap}
+.snap th{background:var(--surface-2);color:var(--faint);font-weight:500}
+.snap td.hl{background:var(--accent-bg);color:var(--accent);font-weight:500}
+.snap td.bad{background:var(--bad-bg);color:var(--bad)}
+.snap-wrap{border-top:1px solid var(--line);padding:10px 14px;display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto}
+.empty{color:var(--faint);font-size:12.5px;padding:12px}
+
+@media (max-width:1100px){
+  .tx{grid-template-columns:260px minmax(0,1fr);height:auto}
+  .tx-det{grid-column:1/-1;border-top:1px solid var(--line);max-height:640px}
+  .tx-list .tx-items{max-height:480px}
+}
+@media (max-width:860px){
+  .kpis{grid-template-columns:minmax(0,1fr)}
+  .drill{grid-template-columns:minmax(0,1fr)}
+  .drill section+section{border-left:0;border-top:1px solid var(--line)}
+  .tl{grid-template-columns:minmax(0,1fr)}
+  .tl-side{border-right:0;border-bottom:1px solid var(--line)}
+  .jump{display:none}
+  .tx{grid-template-columns:minmax(0,1fr)}
+  .tx-list{border-right:0;border-bottom:1px solid var(--line)}
+  .tx-list .tx-items{max-height:300px}
+  .tx-mid{border-right:0}
+  .wf{max-height:420px}
+  .axis,.sp-row{grid-template-columns:130px minmax(0,1fr)}
+  .ev{grid-template-columns:54px 18px minmax(0,1fr)}
+  .ev .rt{grid-column:3;padding-top:0}
+  .ev .det{grid-column:1/-1}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* ---------- header meta, warnings and other shared styles ---------- */
+.meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.warns{flex-basis:100%;font-size:12.5px;color:var(--warn);background:var(--warn-bg);border-radius:8px;padding:6px 10px}
+.warns summary{cursor:pointer;font-weight:500}
+.warns ul{margin:6px 0 2px;padding-left:18px;color:var(--fg);max-height:220px;overflow:auto}
+.cell.none{background:var(--surface-2);color:var(--faint)}
+.cell .dots i.o{background:var(--surface-3);box-shadow:inset 0 0 0 1px var(--faint)}
+.cell .s .pill{margin-top:3px}
+.calls button.call{border:0;text-align:left;cursor:pointer;width:100%;font:inherit;color:inherit}
+.calls button.call:hover{box-shadow:0 0 0 1px var(--faint)}
+table.t.muted{opacity:.6}
+.sub-h{font-size:11.5px;color:var(--muted);padding:8px 6px 2px;font-weight:600}
+.ev.muted{opacity:.6}
+.sp-bar.other{background:var(--surface-3);color:var(--muted)}
+.foot{font-size:11.5px;color:var(--faint);padding:6px 14px}
+.errbox{background:var(--bad-bg);color:var(--bad);border-radius:7px;padding:6px 10px;font-size:12.5px;white-space:pre-wrap;word-break:break-word;max-height:160px;overflow:auto}
+/* ---------- no-scores timeline (shared with the participant) ---------- */
+.ns{max-width:900px;margin:0 auto;padding:20px 24px 32px}
+.ns h2{font-size:20px;margin:0 0 12px}
+.ns-row{display:grid;grid-template-columns:64px minmax(0,1fr);gap:0 12px;padding:8px 10px;border-top:1px solid var(--line);font-size:15px}
+.ns-row.at{background:var(--accent-bg);border-radius:8px;box-shadow:inset 3px 0 0 var(--accent)}
+.ns-tm{font-family:var(--mono);font-size:12.5px;color:var(--faint);padding-top:2px;font-variant-numeric:tabular-nums}
+.ns-tx{min-width:0;overflow-wrap:anywhere}
+.ns-tx code{font-family:var(--mono);font-size:13.5px;background:var(--surface-3);padding:1px 5px;border-radius:4px;white-space:pre-wrap}
+.ns-long{white-space:pre-wrap;margin-top:3px}
+.ns-none{padding:48px 24px;text-align:center;color:var(--muted);font-size:16px}
+</style>
+<style>
+/*__REPLAY_CSS__*/
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Participant trace viewer</h1>
+    <p class="lede">Everything recorded about each participant: events, LLM traces and http.log, read from the log folders. Metrics come from analyze.py. This page holds real logs: keep it on this machine and never commit it.</p>
+    <div class="meta" id="meta"></div>
+  </header>
+
+  <div class="seg" role="tablist" id="seg">
+    <button role="tab" aria-selected="true" data-d="0">Overview grid</button>
+    <button role="tab" aria-selected="false" data-d="1">Session timeline</button>
+    <button role="tab" aria-selected="false" data-d="2">Trace explorer</button>
+  </div>
+
+  <div class="win" id="d0"></div>
+  <div class="win" id="d1" hidden></div>
+  <div class="win" id="d2" hidden></div>
+  <div class="win" id="d3" hidden></div>
+  <div class="win" id="d4" hidden></div>
+</div>
+
+<script id="viewer-data" type="application/json">/*__DATA__*/</script>
+<script>
+(function(){
+var D=JSON.parse(document.getElementById('viewer-data').textContent);
+var PS=D.participants,LES=D.lessons,META=D.meta;
+var LIDS=LES.map(function(l){return l.id});
+function esc(s){return s==null?'':String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function fk(n){return n==null?'n/a':n>=1000?(n/1000).toFixed(1)+'k':String(n)}
+function fs(s){if(s==null||s==='')return 'n/a';s=+s;return s>=60?Math.floor(s/60)+'m '+String(Math.round(s%60)).padStart(2,'0')+'s':s.toFixed(1)+' s'}
+function clock(ms){if(ms==null)return '--:--:--';var d=new Date(ms);return [d.getHours(),d.getMinutes(),d.getSeconds()].map(function(x){return String(x).padStart(2,'0')}).join(':')}
+function day(ms){return ms==null?'':new Date(ms).toDateString()}
+function mn(v){return v==null||v===''?'n/a':(+v).toFixed(v>=10?0:1)}
+function utcT(ms){var d=new Date(ms);return [d.getUTCHours(),d.getUTCMinutes(),d.getUTCSeconds()].map(function(x){return String(x).padStart(2,'0')}).join(':')+'.'+String(d.getUTCMilliseconds()).padStart(3,'0')}
+function short(s,n){s=s==null?'':String(s);return s.length>n?s.slice(0,n)+'...':s}
+function str(v){return v==null?'':typeof v==='object'?JSON.stringify(v):String(v)}
+function lessonTitle(L){var l=LES.filter(function(x){return x.id===L})[0];return l?l.title:''}
+
+/* ---------------- indexes ---------------- */
+var PBY={},LMAP={},EXS={},TRBY={},ALLTR=[];
+PS.forEach(function(P){PBY[P.id]=P;LMAP[P.id]={};P.lessons.forEach(function(l){LMAP[P.id][l.id]=l});
+ EXS[P.id]={};P.events.forEach(function(e){if(e.type==='exercise_ready'&&e.exercise&&!EXS[P.id][e.exercise])EXS[P.id][e.exercise]=e});
+ P.replaced={};P.lessons.forEach(function(l){l.exercises.forEach(function(x){if(x.replaced)P.replaced[x.id]=true})});
+ P.traces.forEach(function(t){t._p=P.id;var u=t.id;if(TRBY[u])u=P.id+'-'+t.id;t._uid=u;TRBY[u]=t;ALLTR.push(t)});
+ P.trById={};P.traces.forEach(function(t){P.trById[t.id]=t});
+});
+function trName(c){return c.source==='http'?'POST '+c.endpoint:c.type}
+function condOf(pid,L){var l=LMAP[pid]&&LMAP[pid][L];return l?l.condition:(L==='Final'?'Test':'')}
+function condPill(c){return c==='Doing'?'<span class="pill doing">Doing</span>':c==='Text'?'<span class="pill text">Text</span>':c==='Test'?'<span class="pill">Test</span>':''}
+function okPill(c){if(c.success===false)return '<span class="pill bad">failed</span>';if(c.success==null)return '<span class="pill warn">'+(c.source==='http'?'no response':'not finished')+'</span>';return c.source==='http'?'<span class="pill ok">'+esc(c.http&&c.http.status)+' OK</span>':'<span class="pill ok">success</span>'}
+function tokTxt(t){return t?fk(t.total)+' tok':'tokens n/a'}
+function topbar(crumb,right){return '<div class="bar"><span class="logo"><i></i>Trace Viewer</span><span class="crumbs">participant logs / '+crumb+'</span><span class="sp"></span>'+(right||'')+'</div>'}
+var OUT={no_hint_solved:['','solved, no hint','ok'],hint_alone:['h','solved after hint','warn'],answer_requested:['x','answer shown','bad'],open:['o','not solved','']
+ ,open_at_review:['o','open at review','']};
+function outPill(o){var x=OUT[o];return x?'<span class="pill '+x[2]+'">'+x[1]+'</span>':'<span class="pill">'+esc(o||'n/a')+'</span>'}
+function colL(n){var s='';n++;while(n){var r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=Math.floor((n-1)/26)}return s}
+function grid(rows,maxR){rows=rows||[];var nr=Math.min(rows.length,maxR||60),nc=0;for(var i=0;i<nr;i++)nc=Math.max(nc,(rows[i]||[]).length);
+ var h='<div class="scroll-x"><table class="snap"><thead><tr><th></th>';for(var c=0;c<nc;c++)h+='<th>'+colL(c)+'</th>';h+='</tr></thead><tbody>';
+ for(var r=0;r<nr;r++){h+='<tr><th>'+(r+1)+'</th>';for(var c2=0;c2<nc;c2++){var v=(rows[r]||[])[c2];v=v==null?'':v;var f=typeof v==='string'&&v.charAt(0)==='=';h+='<td'+(f?' class="hl"':'')+'>'+esc(short(str(v),60))+'</td>'}h+='</tr>'}
+ h+='</tbody></table></div>';if(rows.length>nr)h+='<div class="foot">'+(rows.length-nr)+' more rows not shown</div>';return h}
+
+/* ---------------- views and routing ---------------- */
+var cur=0;
+function show(d){cur=d;[0,1,2,3,4].forEach(function(i){document.getElementById('d'+i).hidden=i!==d});
+ document.getElementById('seg').hidden=d>=3;if(d!==3)document.body.classList.toggle('rv-clean',d===4);
+ document.querySelectorAll('#seg button').forEach(function(b){b.setAttribute('aria-selected',String(+b.dataset.d===d))})}
+function go(h){if(location.hash===h)route();else location.hash=h}
+document.getElementById('seg').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var d=+b.dataset.d;
+ if(d===0)go('#grid');else if(d===1)go('#timeline/'+PS[sel2.p].id);else go(sel3.id?'#trace/'+sel3.id:'#trace')});
+function route(){var h=decodeURIComponent(location.hash.replace(/^#/,'')),a=h.split('/');
+ if(h.indexOf('replay=')===0){var r=h.slice(7).split('/');if(window.RV&&r.length>=3){show(3);window.RV.open(r[0],r[1],r[2],r[3]==='clean');return}}
+ /* shared addresses: one that does not resolve gives a plain message, never the grid with its scores */
+ if(h.indexOf('noscore')>=0||a[a.length-1]==='clean'){show(4);
+  if(a[0]==='timeline'&&a[3]==='noscore'&&a.length<=5)d4(a[1],a[2],a[4]);else d4();return}
+ if(a[0]==='timeline'){var i=PS.findIndex(function(P){return P.id===a[1]});if(i>=0&&i!==sel2.p){sel2.p=i;sel2.open={}}
+  if(a[2]){sel2.open={};sel2.open[a[2]]=true}d2();show(1);if(a[2]){var x=document.getElementById('g-'+a[2]);if(x)x.scrollIntoView({block:'start'})}return}
+ if(a[0]==='trace'){var id=a.slice(1).join('/');if(id&&TRBY[id]){var t=TRBY[id];if(sel3.id!==id){sel3.span=0}sel3.id=id;
+   if(sel3.p!=='all'&&sel3.p!==t._p)sel3.p='all';if(sel3.l!=='all'&&sel3.l!==t.grp)sel3.l='all';if(sel3.ty!=='all'&&sel3.ty!==t.type)sel3.ty='all'}
+  d3();show(2);var s=document.querySelector('#d2 .tr.sel'),li=document.querySelector('#d2 .tx-items');if(s&&li){var a=s.offsetTop-li.offsetTop;if(a<li.scrollTop||a+s.offsetHeight>li.scrollTop+li.clientHeight)li.scrollTop=Math.max(0,a-li.clientHeight/3)}return}
+ d1();show(0)}
+window.addEventListener('hashchange',route);
+
+/* ---------------- header ---------------- */
+(function(){var w=META.warnings||[];var h='<span class="pill">generated '+esc(META.generated_at)+'</span><span class="pill">'+PS.length+' participants: '+esc(META.folders.join(', '))+'</span><span class="pill" title="Tried rule, computed from all logs in this page">T = '+esc((+META.t_seconds).toFixed(1))+' s ('+esc(META.t_rule)+')</span><span class="pill">model names not logged; taken from config</span>';
+ if(w.length)h+='<details class="warns"><summary>'+w.length+' warning'+(w.length===1?'':'s')+' while reading the logs</summary><ul>'+w.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></details>';
+ document.getElementById('meta').innerHTML=h})();
+
+/* ---------------- overview grid ---------------- */
+var sel1={p:PS[0]?PS[0].id:null,l:LIDS.indexOf('L2')>=0?'L2':LIDS[0]};
+function dotsFor(l){var x=l.exercises.filter(function(e){return !e.replaced});var h='';x.forEach(function(ex){ex.steps.forEach(function(s){var o=OUT[s.outcome]||['o','n/a'];h+='<i class="'+o[0]+'" title="step '+s.step+': '+esc(o[1])+'"></i>'})});return h}
+function cellHtml(P,l,s){var m=l.metrics||{},att=' data-p="'+P.id+'" data-l="'+l.id+'" tabindex="0"';
+ if(!l.started&&!m.lesson)return '<td class="cell none'+s+'"'+att+'><div class="s">not started</div><div class="s">'+condPill(l.condition)+'</div></td>';
+ var min=m.lesson_minutes!==''&&m.lesson_minutes!=null?m.lesson_minutes:m.minutes_with_wait;
+ var nf=l.done?'':'<div class="s"><span class="pill warn">not finished</span></div>';
+ if(l.condition==='Doing'){var rep=l.exercises.filter(function(x){return x.replaced}).length;
+  return '<td class="cell doing'+s+'"'+att+'><div class="m">'+mn(min)+'<em> min</em></div><div class="s">'+(m.hints||0)+' hint'+(m.hints===1?'':'s')+' &middot; '+(l.mistakes||0)+' wrong</div><div class="dots">'+dotsFor(l)+'</div>'+(rep?'<div class="s"><span class="pill warn">+'+rep+' replaced</span></div>':'')+nf+'</td>'}
+ var qn=(m.quiz_right===''?0:(+m.quiz_right||0)+(+m.quiz_wrong||0)+(+m.quiz_blank||0));
+ return '<td class="cell text'+s+'"'+att+'><div class="m">'+mn(min)+'<em> min</em></div><div class="s">quiz '+(qn?m.quiz_right+'/'+qn:'n/a')+' &middot; '+(m.chat_user_msgs||0)+' chat</div><div class="s">'+(m.text_words!==''&&m.text_words!=null?m.text_words+' words':'words n/a')+'</div>'+nf+'</td>'}
+function d1(){
+ var h=topbar('<b>Overview</b> &middot; '+PS.length+' participants &middot; '+LES.length+' lessons');
+ h+='<div class="ov"><div class="kpis">';
+ PS.forEach(function(P){var k=P.kpi;
+  h+='<div class="kpi"><div class="kpi-h"><b>'+esc(P.id)+'</b><span class="pill">group '+esc(P.group)+'</span>'+'<span class="sp"></span>';
+  if(!k){h+='<span class="pill bad">no events</span></div><div class="s" style="color:var(--muted);font-size:12.5px">No events.jsonl: only LLM traces and http.log are shown.</div></div>';return}
+  var fin=k.final_items?'<span class="pill '+(k.final_score>=3?'ok':k.final_score>=2?'warn':'bad')+'">final '+k.final_score+'/'+k.final_items+'</span>':'<span class="pill">no test</span>';
+  h+=fin+'</div><div class="kpi-g">'+
+  '<div title="Steps solved with the hint alone / hinted steps. How the answer review counts is not decided yet, so this is the old formula."><span>Hint alone *</span><strong>'+k.hint_alone_n+'/'+k.hinted_n+' <small>'+(k.hinted_n?Math.round(100*k.hint_alone_n/k.hinted_n)+'%':'n/a')+'</small></strong></div>'+
+  '<div><span>Doing minutes</span><strong>'+mn(k.minutes_doing)+'</strong></div>'+
+  '<div><span>Text minutes</span><strong>'+mn(k.minutes_text)+'</strong></div>'+
+  '<div><span>Quiz score</span><strong>'+k.quiz_right+'/'+k.quiz_n+' <small>'+(k.quiz_n?Math.round(100*k.quiz_right/k.quiz_n)+'%':'n/a')+'</small></strong></div>'+
+  '<div><span>LLM tokens</span><strong>'+fk(k.llm_tokens)+'</strong></div>'+
+  '<div><span>LLM time</span><strong>'+(k.llm_seconds/60).toFixed(1)+' <small>min, '+k.n_traces+' calls</small></strong></div></div></div>'});
+ h+='</div><div class="legend"><span><i style="background:var(--doing-bg);border:1px solid var(--doing)"></i>Doing lesson</span><span><i style="background:var(--text-bg);border:1px solid var(--text-c)"></i>Text lesson</span><span><i style="background:var(--ok)"></i>solved, no hint</span><span><i style="background:var(--warn)"></i>solved after hint</span><span><i style="background:var(--bad)"></i>answer shown / test item wrong</span><span><i style="background:var(--surface-3);border:1px solid var(--faint)"></i>not solved</span><span class="sp"></span><span>* Hint alone uses the old formula until it is decided how the answer review counts. Click any cell for details.</span></div>';
+ h+='<div class="scroll-x"><table class="matrix"><thead><tr><th></th>';
+ LES.forEach(function(l){h+='<th class="l">'+esc(l.id)+'<small title="'+esc(l.title)+'">'+esc(l.title)+'</small></th>'});
+ h+='<th class="l">Final<small>test</small></th></tr></thead><tbody>';
+ PS.forEach(function(P){h+='<tr><td class="rowh">'+esc(P.id)+'<small>group '+esc(P.group)+'</small></td>';
+  if(!P.kpi){h+='<td class="cell none" colspan="'+(LES.length+1)+'"><div class="s">no events</div></td></tr>';return}
+  LES.forEach(function(L){var l=LMAP[P.id][L.id];h+=cellHtml(P,l,sel1.p===P.id&&sel1.l===L.id?' sel':'')});
+  var s2=sel1.p===P.id&&sel1.l==='Final'?' sel':'',it=P.final_test.items,k=P.kpi;
+  if(!it.length)h+='<td class="cell final none'+s2+'" data-p="'+P.id+'" data-l="Final" tabindex="0"><div class="s">'+(k.final_started?'test not finished':'no test')+'</div></td>';
+  else h+='<td class="cell final'+s2+'" data-p="'+P.id+'" data-l="Final" tabindex="0"><div class="m">'+k.final_score+'<em>/'+it.length+'</em></div><div class="s">'+mn(k.final_minutes)+' min</div><div class="dots">'+it.map(function(x){return '<i class="'+(x.right==='yes'?'':'x')+'" title="'+esc(x.item)+'"></i>'}).join('')+'</div></td>';
+  h+='</tr>'});
+ h+='</tbody></table></div><div class="drill" id="drill">'+drill()+'</div></div>';
+ document.getElementById('d0').innerHTML=h}
+function callsList(P,ids){var trs=ids.map(function(id){return P.trById[id]}).filter(Boolean);
+ if(!trs.length)return '<div class="empty">No LLM calls logged.</div>';
+ var mx=Math.max.apply(null,trs.map(function(c){return c.dur||0}))||1,h='<div class="calls">';
+ trs.forEach(function(c){h+='<button class="call" data-trace="'+esc(c._uid)+'" title="Open in trace explorer"><span class="mono">'+esc(trName(c))+(c.success===false?' <span class="pill bad">failed</span>':'')+'</span><span class="mono num">'+(+c.dur||0).toFixed(1)+' s &middot; '+(c.tok?fk(c.tok.total):'n/a')+'</span><div class="bar2"><i style="width:'+(100*(c.dur||0)/mx).toFixed(0)+'%"></i></div></button>'});
+ return h+'</div>'}
+function drill(){var P=PBY[sel1.p];if(!P||!P.kpi)return '<div class="empty">Pick a cell.</div>';
+ if(sel1.l==='Final'){var it=P.final_test.items,k=P.kpi;
+  var h='<div class="drill-h"><b>'+esc(P.id)+' &middot; Final test</b>'+(it.length?'<span class="pill">'+k.final_score+' right of '+it.length+'</span><span class="pill">'+mn(k.final_minutes)+' min</span>':'<span class="pill">no test</span>')+'</div>';
+  if(!it.length)return h+'<section><div class="empty">'+(k.final_started?'The test was started but no item results were logged.':'This participant did not take the final test.')+'</div></section>';
+  h+='<section><span class="label">Items</span><div class="scroll-x"><table class="t"><thead><tr><th>#</th><th>Item</th><th>Lesson</th><th>Answer</th><th>Result</th><th>Time</th></tr></thead><tbody>';
+  it.forEach(function(x){h+='<tr data-item="'+esc(x.item)+'" style="cursor:pointer"><td>'+esc(x.item_order)+'</td><td class="mono">'+esc(x.item)+'</td><td>'+esc(x.lesson)+' '+condPill(x.condition)+(x.lesson_done==='yes'?'':' <span class="pill warn">lesson not done</span>')+'</td><td class="mono">'+esc(short(x.content,60))+'</td><td>'+(x.right==='yes'?'<span class="pill ok">right</span>':'<span class="pill bad">'+(x.attempted==='yes'?esc(x.status||'wrong'):'not attempted')+'</span>')+'</td><td>'+fs(x.time_on_item_ms===''?null:x.time_on_item_ms/1000)+'</td></tr>'});
+  h+='</tbody></table></div><span class="label">Same idea during lessons</span><div class="calls">';
+  it.forEach(function(x){var l=LMAP[P.id][x.lesson],m=(l&&l.metrics)||{};h+='<div class="call"><span>'+esc(x.lesson)+' '+esc(lessonTitle(x.lesson))+' '+condPill(l?l.condition:'')+'</span><span class="mono">'+(l&&l.condition==='Doing'?(m.hints||0)+' hints':'quiz '+(m.quiz_right===''||m.quiz_right==null?'n/a':m.quiz_right+'/'+((+m.quiz_right)+(+m.quiz_wrong||0)+(+m.quiz_blank||0))))+'</span></div>'});
+  h+='</div></section><section><span class="label">Sheet at submit &middot; '+esc(sel1.item||it[0].item)+'</span>';
+  var sn=P.final_test.snapshots[sel1.item||it[0].item];h+=sn?'<span class="mono" style="color:var(--muted)">'+esc(sn.name)+'</span>'+grid(sn.cells,40):'<div class="empty">No sheet snapshot for this item.</div>';
+  return h+'</section>'}
+ var l=LMAP[P.id][sel1.l];if(!l)return '<div class="empty">Pick a cell.</div>';var m=l.metrics||{};
+ var min=m.lesson_minutes!==''&&m.lesson_minutes!=null?m.lesson_minutes:m.minutes_with_wait;
+ var h='<div class="drill-h"><b>'+esc(P.id)+' &middot; '+esc(l.id)+' '+esc(lessonTitle(l.id))+'</b>'+condPill(l.condition)+'<span class="pill">'+mn(min)+' min</span>'+(l.started?(l.done?'':'<span class="pill warn">not finished</span>'):'<span class="pill">not started</span>')+'<span class="sp"></span><button class="btn" data-goto="'+esc(P.id)+'|'+esc(l.id)+'">Open in timeline</button></div>';
+ if(l.condition==='Doing'){h+='<section>';
+  if(!l.exercises.length)h+='<div class="empty">No exercise was ready in this lesson.</div>';
+  l.exercises.forEach(function(ex){
+   h+='<span class="label">'+(ex.replaced?'Replaced exercise, not counted':'Steps')+' &middot; <span class="mono">'+esc(ex.id)+'</span>'+(ex.quality_passed===false?' &middot; <span class="pill warn">judge did not pass</span>':'')+'</span><div class="scroll-x"><table class="t'+(ex.replaced?' muted':'')+'"><thead><tr><th>#</th><th>Cell</th><th>Goal</th><th>Hint</th><th>Mistakes</th><th>Result</th><th>First formula</th></tr></thead><tbody>';
+   ex.steps.forEach(function(s){h+='<tr><td>'+s.step+'</td><td class="mono">'+esc(s.cells)+'</td><td>'+esc(s.goal)+'<div class="mono" style="color:var(--muted)">'+esc(s.formula)+'</div></td><td>'+(ex.replaced?'':esc(s.hinted||''))+'</td><td>'+esc(s.mistakes||'')+'</td><td>'+(ex.replaced?'<span class="pill">replaced</span>':outPill(s.outcome))+'</td><td>'+(s.first_own_formula_s!==''&&s.first_own_formula_s!=null?fs(s.first_own_formula_s):'')+'</td></tr>'});
+   h+='</tbody></table></div>'});
+  h+='<div class="counts"><span class="pill">'+(m.chat_user_msgs||0)+' student chat messages</span><span class="pill">'+(m.hints||0)+' hints</span><span class="pill">'+(m.answers||0)+' answers shown</span><span class="pill">'+(l.mistakes||0)+' wrong checks</span>'+(m.review_trigger?'<span class="pill">review ('+esc(m.review_trigger)+'): wait '+fs(m.review_wait_s)+', watched '+fs(m.review_watch_s)+'</span>':'')+'</div></section>'}
+ else{var qn=m.quiz_right===''||m.quiz_right==null?0:(+m.quiz_right)+(+m.quiz_wrong||0)+(+m.quiz_blank||0);
+  h+='<section><span class="label">Reading and quiz</span><div class="kv"><span>Document</span><b>'+(m.text_words!==''&&m.text_words!=null?m.text_words+' words, '+m.text_points+' points':'n/a')+'</b><span>Quiz</span><b>'+(qn?m.quiz_right+' of '+qn+' right':'n/a')+'</b><span>Floating chat</span><b>'+(m.chat_user_msgs||0)+' questions</b><span>With generation wait</span><b>'+mn(m.minutes_with_wait)+' min</b></div></section>'}
+ var tok=0,sec=0,na=0;l.trace_ids.forEach(function(id){var c=P.trById[id];if(!c)return;sec+=c.dur||0;if(c.tok)tok+=c.tok.total;else na++});
+ h+='<section><span class="label">LLM calls &middot; '+l.trace_ids.length+' &middot; '+(tok||!na?fk(tok)+' tokens'+(na?' ('+na+' calls n/a)':''):'tokens n/a')+' &middot; '+fs(sec)+'</span>'+callsList(P,l.trace_ids)+'</section>';
+ return h}
+document.getElementById('d0').addEventListener('click',function(e){var g;
+ if(g=e.target.closest('[data-goto]')){var a=g.dataset.goto.split('|');go('#timeline/'+a[0]+'/'+a[1]);return}
+ if(g=e.target.closest('[data-trace]')){go('#trace/'+g.dataset.trace);return}
+ if(g=e.target.closest('[data-item]')){sel1.item=g.dataset.item;document.getElementById('drill').innerHTML=drill();return}
+ var c=e.target.closest('.cell');if(!c||!c.dataset.p)return;sel1={p:c.dataset.p,l:c.dataset.l};d1()});
+document.getElementById('d0').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.classList.contains('cell'))e.target.click()});
+
+/* ---------------- session timeline ---------------- */
+var KINDS=[['edit','Edits','var(--accent)'],['check','Checks','var(--ok)'],['hint','Hints','var(--warn)'],['chat','Chat','var(--chat)'],['review','Review','var(--review)'],['llm','LLM','var(--llm)']];
+var sel2={p:0,on:{edit:true,check:true,hint:true,chat:true,review:false,llm:true},open:{}};
+var ROWS=[];
+function kcolor(k){for(var i=0;i<KINDS.length;i++)if(KINDS[i][0]===k)return KINDS[i][2];return 'var(--faint)'}
+function stepN(e){return e.step==null?'':'step '+(e.step+1)}
+function spanTable(c){return '<table class="t"><thead><tr><th>Span</th><th>Agent</th><th>Time</th><th>In / out / reasoning</th></tr></thead><tbody>'+c.spans.map(function(s){return '<tr><td class="mono">'+esc(s.label)+(s.failed_attempt?' <span class="pill bad" title="'+esc(s.judge_reason)+'">judge: failed</span>':'')+(s.success===false||s.error?' <span class="pill bad">error</span>':'')+'</td><td>'+esc(s.agent)+'</td><td>'+(+s.dur).toFixed(1)+' s</td><td class="mono">'+(s.tok?s.tok.in+' / '+s.tok.out+' / '+(s.tok.reas==null?'n/a':s.tok.reas):'n/a')+'</td></tr>'}).join('')+'</tbody></table>'}
+function traceDet(c){var d='<div class="kv"><span>trace</span><span class="mono">'+esc(c.id)+'</span><span>lesson</span><span>'+esc(c.lesson)+'</span>'+(c.exercise_id?'<span>exercise</span><span class="mono">'+esc(c.exercise_id)+'</span>':'')+(c.http?'<span>http.log</span><span class="mono">'+esc(c.http.id)+' &middot; '+esc(c.http.status)+' &middot; '+fs(c.http.dur)+'</span>':'')+(c.judge.length?'<span>judge attempts</span><span>'+c.judge.map(function(j){return esc(j.sheet)+' #'+j.attempt+' '+(j.passed?'passed':'failed')}).join('; ')+'</span>':'')+'</div>';
+ if(c.error)d+='<div class="errbox">'+esc(c.error)+'</div>';
+ d+=spanTable(c);var s0=c.spans[0];
+ if(s0){var last=s0.input[s0.input.length-1];if(c.user_message)d+='<span class="label">Student message</span><div class="bubble u">'+esc(c.user_message)+'</div>';
+  if(last)d+='<span class="label">'+(c.source==='http'?'Request':'Prompt (last message)')+'</span><div class="box"><pre>'+esc(short(last.content,1500))+'</pre></div>';
+  if(s0.thinking)d+='<span class="label">Thinking</span><div class="box"><pre>'+esc(short(s0.thinking,1500))+'</pre></div>';
+  d+='<span class="label">Response</span><div class="box"><pre>'+esc(short(s0.raw,1500))+'</pre></div>'}
+ return d+'<div><button class="btn" data-trace="'+esc(c._uid)+'">Open in trace explorer</button></div>'}
+function kvOf(o){var h='<div class="kv">';Object.keys(o).forEach(function(k){h+='<span>'+esc(k)+'</span><span class="mono">'+esc(str(o[k]))+'</span>'});return h+'</div>'}
+function evInfo(e,P){var ty='<span class="ty">'+esc(e.type)+'</span>',t='',rt='',det=null,x;
+ switch(e.type){
+  case 'lesson_started':t=ty+'<b>Lesson started</b>';rt=condPill(e.condition);break;
+  case 'lesson_done':t=ty+'<b>Lesson done</b>';rt=e.via?'via '+esc(e.via):'';break;
+  case 'exercise_ready':t=ty+'Exercise ready, '+esc(e.n_steps)+' steps'+(e.steps&&e.steps[0]?' on sheet <code>'+esc(e.steps[0].sheet)+'</code>':'')+(P.replaced[e.exercise]?' <span class="pill warn">replaced</span>':'')+(e.quality_passed===false?' <span class="pill warn">judge did not pass</span>':'');rt='<span class="mono">'+esc(e.exercise)+'</span>';
+   det=function(){return '<table class="t"><thead><tr><th>#</th><th>Cell</th><th>Goal</th><th>Formula</th><th>Expected</th><th>Hint</th></tr></thead><tbody>'+(e.steps||[]).map(function(s){return '<tr><td>'+(s.index+1)+'</td><td class="mono">'+esc((s.cells||[]).join(' '))+'</td><td>'+esc(s.goal)+'</td><td class="mono">'+esc(s.formula)+'</td><td class="mono">'+esc(str(s.expected))+'</td><td>'+esc(s.hint)+'</td></tr>'}).join('')+'</tbody></table>'+(e.trace?'<div><button class="btn" data-trace="'+esc(P.trById[e.trace]?P.trById[e.trace]._uid:e.trace)+'">Open the generation trace</button></div>':'')};break;
+  case 'cell_edit':case 'test_cell_edit':t=ty+'<code>'+esc(e.cell)+'</code>'+(e.content!=null?' = <code>'+esc(short(e.content,80))+'</code>':'');rt=e.item?esc(e.item):stepN(e);break;
+  case 'step_checked':var ok=e.status==='correct';t=ty+'Step '+(e.step+1)+' checked: <span class="pill '+(ok?'ok':e.status==='partly'?'warn':'bad')+'">'+esc(e.status)+'</span>';rt=esc(e.trigger||'');break;
+  case 'step_solved':t=ty+'Step '+(e.step+1)+' solved'+(e.hinted?' <span class="pill warn">after hint</span>':'');break;
+  case 'step_viewed':t=ty+'Looked at step '+esc(e.shown_step);rt=esc(e.how||'');break;
+  case 'hint_requested':t=ty+'Hint for step '+(e.step+1);x=EXS[P.id][e.exercise];var sp=x&&x.steps&&x.steps[e.step];rt=e.marks!=null?esc(e.marks)+' marks':'';
+   det=function(){return (sp?'<div class="bubble u">'+esc(sp.hint)+'</div>':'')+kvOf({ranges:e.ranges,marks:e.marks})};break;
+  case 'answer_requested':t=ty+'<span class="pill bad">Show answer</span> step '+(e.step+1);break;
+  case 'review_requested':t=ty+(e.trigger==='show_answer'?'<span class="pill bad">Show answer</span> review asked':'Asked for the review ('+esc(e.trigger||'finish')+')');break;
+  case 'chat_message':var u=e.role==='user';t=ty+'<b>'+(u?'Student':'Tutor')+'</b> <span style="color:var(--muted)">'+esc(short(e.text,90))+'</span>';rt=esc(e.where||'')+(e.fallback?' <span class="pill bad">fallback</span>':'');
+   det=function(){var tr=e.trace&&P.trById[e.trace];return '<div class="bubble '+(u?'u':'a')+'">'+esc(e.text)+'</div>'+(tr?'<div><button class="btn" data-trace="'+esc(tr._uid)+'">Open in trace explorer</button></div>':'')};break;
+  case 'review_ready':t=ty+'Review ready, '+esc(e.n_slides)+' slides'+(e.source&&e.source!=='llm'?' <span class="pill warn">'+esc(e.source)+'</span>':'');rt='waited '+fs(e.wait_ms/1000);
+   det=function(){var sl=(e.script&&e.script.slides)||[];return '<table class="t"><thead><tr><th>Slide</th><th>Step</th><th>Kind</th><th>Captions</th></tr></thead><tbody>'+sl.map(function(s,i){return '<tr><td>'+(i+1)+'</td><td>'+(s.step==null?'':s.step+1)+'</td><td>'+esc(s.kind)+'</td><td>'+(s.actions||[]).filter(function(a){return a.text}).map(function(a){return esc(a.text)}).join('<br>')+'</td></tr>'}).join('')+'</tbody></table>'+(e.trace&&P.trById[e.trace]?'<div><button class="btn" data-trace="'+esc(P.trById[e.trace]._uid)+'">Open the review trace</button></div>':'')};break;
+  case 'slide_viewed':t=ty+'Slide '+(e.slide+1)+(e.kind?' ('+esc(e.kind)+')':'')+(e.replay?' replay':'');break;
+  case 'beat_shown':t=ty+'Slide '+(e.slide+1)+', beat '+(e.beat+1)+' of '+esc(e.n_beats);break;
+  case 'next_clicked':t=ty+'Next after slide '+(e.slide+1)+', beat '+(e.beat+1);rt=e.wait_ms!=null?'after '+fs(e.wait_ms/1000):'';break;
+  case 'slide_replayed':t=ty+'Replayed slide '+(e.slide+1);break;
+  case 'review_completed':t=ty+'Review finished';rt='watched '+fs(e.watch_ms/1000);break;
+  case 'review_abandoned':t=ty+'Review left early';rt=esc(e.reason||'');break;
+  case 'attempt_snapshot':t=ty+'Sheet saved, '+((e.steps||[]).length)+' steps';
+   det=function(){return '<table class="t"><thead><tr><th>Step</th><th>Status</th><th>Cells</th></tr></thead><tbody>'+(e.steps||[]).map(function(s){return '<tr><td>'+(s.step+1)+'</td><td>'+esc(s.status)+'</td><td class="mono">'+Object.keys(s.cells||{}).map(function(k){var c=s.cells[k]||{};return esc(k)+': '+esc(c.formula||str(c.value))+' ('+esc(c.status)+')'}).join('<br>')+'</td></tr>'}).join('')+'</tbody></table>'};break;
+  case 'document_ready':t=ty+'Reading document ready';rt=esc(e.words)+' words &middot; '+esc(e.n_points)+' points';break;
+  case 'quiz_answered':t=ty+'Quiz Q'+((e.q_index||0)+1)+': '+(e.correct?'<span class="pill ok">correct</span>':e.answer==null?'<span class="pill">blank</span>':'<span class="pill bad">wrong</span>');rt=esc(short(e.answer,30));det=function(){return kvOf({question:e.question,answer:e.answer,type:e.q_type})};break;
+  case 'new_exercise_requested':t=ty+'Asked for a new exercise';break;
+  case 'finish_requested':t=ty+'Clicked Finish';break;
+  case 'test_confirmed':t=ty+'<b>Final test confirmed</b>';rt=(e.lessons_not_done||[]).length?'not done: '+esc(e.lessons_not_done.join(', ')):'';break;
+  case 'test_started':t=ty+'<b>Final test started</b>';break;
+  case 'test_item_viewed':t=ty+'Item <code>'+esc(e.item)+'</code> '+esc(e.action||'');rt=esc(e.how||'');break;
+  case 'test_item_result':t=ty+'<code>'+esc(e.item)+'</code> '+(e.right?'<span class="pill ok">right</span>':'<span class="pill bad">'+(e.attempted?'wrong':'not attempted')+'</span>');rt=fs(e.time_on_item_ms/1000);break;
+  case 'test_submitted':t=ty+'<b>Test submitted</b>';rt=esc(e.n_right)+' right of '+esc(e.n_attempted)+' attempted'+(e.reason?' &middot; '+esc(e.reason):'');break;
+  default:t=ty}
+ if(e.practice)t+=' <span class="pill">practice try '+esc(e['try'])+', not counted</span>';
+ return {t:t,rt:rt,det:det}}
+function rowHtml(i){var r=ROWS[i],t,rt,dot;
+ if(r.isTrace){var c=r.tr,ag=c.spans.map(function(s){return s.agent}).filter(function(v,j,a){return a.indexOf(v)===j});
+  t='<span class="ty">llm</span><b>'+esc(trName(c))+'</b> <span style="color:var(--muted)">'+esc(ag.join(', '))+'</span>'+(c.success===false?' <span class="pill bad">failed</span>':c.success==null?' <span class="pill warn">'+(c.source==='http'?'no response':'not finished')+'</span>':'')+(c.spans.some(function(s){return s.failed_attempt})?' <span class="pill warn">judge retry</span>':'');
+  rt='<span class="durbar" style="width:'+Math.min(80,Math.max(4,(c.dur||0)*1.4)).toFixed(0)+'px"></span><span class="num">'+(+c.dur||0).toFixed(1)+' s</span><span class="num">'+(c.tok?fk(c.tok.total)+' tok':'tok n/a')+'</span>';dot='llm'}
+ else{var x=evInfo(r.e,PS[sel2.p]);t=x.t;rt=x.rt;dot=r.e.kind;var RP=PS[sel2.p].replay;
+  if(RP&&RP.lessons&&RP.lessons[r.grp])rt+=' <button class="btn rv-open" data-replay="'+esc('#replay='+PS[sel2.p].id+'/'+r.grp+'/'+utcT(r.t))+'" title="Open the replay screen at this moment">Replay</button>'}
+ return '<div class="ev'+(r.isTrace?' llm':'')+(r.e&&r.e.practice?' muted':'')+'" data-r="'+i+'"><span class="tm">'+clock(r.t)+'</span><span class="dot"><i style="background:'+kcolor(dot)+'"></i></span><span class="ttl">'+t+'</span><span class="rt">'+rt+'</span><div class="det"></div></div>'}
+function detHtml(i){var r=ROWS[i];if(r.isTrace)return traceDet(r.tr);var x=evInfo(r.e,PS[sel2.p]);
+ if(x.det)return x.det();var o={};Object.keys(r.e).forEach(function(k){if(['i','t','grp','kind','practice','participant_id','group'].indexOf(k)<0)o[k]=r.e[k]});
+ return '<div class="box"><pre>'+esc(JSON.stringify(o,null,1))+'</pre></div>'}
+function groupsOf(P){var ids=['Pre'].concat(LIDS,['?','Final']);var all=[];
+ P.events.forEach(function(e){all.push({e:e,t:e.t,grp:e.grp,kind:e.kind,ex:e.exercise})});
+ P.traces.forEach(function(c){all.push({isTrace:true,tr:c,t:c.started_ms,grp:c.grp,kind:'llm',ex:c.exercise_id})});
+ all.sort(function(a,b){return a.t-b.t||(a.isTrace?1:0)-(b.isTrace?1:0)});
+ var by={};all.forEach(function(r){(by[r.grp]=by[r.grp]||[]).push(r)});
+ Object.keys(by).forEach(function(g){if(ids.indexOf(g)<0)ids.push(g)});
+ return {all:all,by:by,ids:ids.filter(function(g){return by[g]||LIDS.indexOf(g)>=0||g==='Final'})}}
+function d2(){var P=PS[sel2.p],G=groupsOf(P);ROWS=[];
+ var cnt={};KINDS.forEach(function(k){cnt[k[0]]=0});G.all.forEach(function(r){if(cnt[r.kind]!=null)cnt[r.kind]++});
+ var h=topbar('<b>'+esc(P.id)+'</b> &middot; session timeline','<span class="pill">'+esc(day(P.start_ms))+'</span><span class="pill">'+G.all.length+' rows</span>');
+ h+='<div class="tl"><aside class="tl-side"><div class="who"><span class="label">Participant</span>';
+ PS.forEach(function(Q,i){h+='<button data-p="'+i+'" aria-pressed="'+(i===sel2.p)+'"><b>'+esc(Q.id)+'</b><span>group '+esc(Q.group)+(Q.kpi&&Q.kpi.final_items?' &middot; '+Q.kpi.final_score+'/'+Q.kpi.final_items:'')+'</span></button>'});
+ var k=P.kpi;h+='</div>';
+ if(k)h+='<div class="kv"><span>Doing</span><b>'+mn(k.minutes_doing)+' min</b><span>Text</span><b>'+mn(k.minutes_text)+' min</b><span>Hint alone</span><b>'+k.hint_alone_n+'/'+k.hinted_n+'</b><span>LLM</span><b>'+fk(k.llm_tokens)+' tok</b><span>Errors</span><b>'+P.console_errors.n+' in console logs</b></div>';
+ else h+='<div class="empty">No events.jsonl for this participant.</div>';
+ h+='<div class="jump"><span class="label">Jump to</span>';
+ G.ids.forEach(function(g){var l=LMAP[P.id][g],m=l&&l.metrics||{};var col=l?(l.condition==='Doing'?'var(--doing)':'var(--text-c)'):'var(--faint)';
+  h+='<a href="#timeline/'+esc(P.id)+'/'+esc(g)+'" data-jump="'+esc(g)+'"><span><i style="background:'+col+'"></i>'+esc(g==='Final'?'Final test':g==='Pre'?'Before lesson 1':g==='?'?'Unknown lesson':g+' '+lessonTitle(g))+'</span><span class="num" style="color:var(--faint)">'+(m.lesson_minutes!==''&&m.lesson_minutes!=null?mn(m.lesson_minutes)+'m':'')+'</span></a>'});
+ h+='</div></aside><div class="tl-main"><div class="chips"><span class="label" style="margin-right:4px">Show</span>';
+ KINDS.forEach(function(k){h+='<button class="chip" data-k="'+k[0]+'" aria-pressed="'+!!sel2.on[k[0]]+'"><i style="background:'+k[2]+'"></i>'+k[1]+' <span>'+cnt[k[0]]+'</span></button>'});
+ h+='<span class="sp"></span><button class="btn" data-all="1">Expand all</button><button class="btn" data-none="1">Collapse all</button></div><div class="tl-body">';
+ G.ids.forEach(function(g){var rows=(G.by[g]||[]).filter(function(r){return r.kind==='mile'||sel2.on[r.kind]});var open=!!sel2.open[g];var l=LMAP[P.id][g],m=l&&l.metrics||{};
+  var title=g==='Final'?'Final test':g==='Pre'?'Before lesson 1':g==='?'?'Unknown lesson':g+' '+lessonTitle(g),stat;
+  if(!(G.by[g]||[]).length)stat='nothing logged';
+  else if(l&&l.condition==='Doing')stat=mn(m.lesson_minutes!==''?m.lesson_minutes:m.minutes_with_wait)+' min &middot; '+(m.hints||0)+' hints &middot; '+(l.mistakes||0)+' wrong &middot; '+l.trace_ids.length+' LLM calls';
+  else if(l)stat=mn(m.lesson_minutes!==''?m.lesson_minutes:m.minutes_with_wait)+' min &middot; quiz '+(m.quiz_right===''||m.quiz_right==null?'n/a':m.quiz_right)+' right &middot; '+l.trace_ids.length+' LLM calls';
+  else if(g==='Final'&&k&&k.final_items)stat=k.final_score+'/'+k.final_items+' right &middot; '+mn(k.final_minutes)+' min';
+  else stat=(G.by[g]||[]).length+' rows';
+  if(l&&!l.done&&l.started)stat+=' &middot; not finished';
+  h+='<div class="grp" id="g-'+esc(g)+'" data-open="'+open+'"><button class="grp-h" data-g="'+esc(g)+'"><span class="caret">&#9662;</span><b>'+esc(title)+'</b>'+condPill(l?l.condition:(g==='Final'?'Test':''))+'<span class="stat">'+stat+' &middot; '+rows.length+' shown</span></button><div class="rows">';
+  if(open){var hasRep=rows.some(function(r){return P.replaced[r.ex]}),lastEx=null;
+   if(!rows.length)h+='<div class="empty">Nothing to show with these filters.</div>';
+   rows.forEach(function(r){if(hasRep&&r.ex&&r.ex!==lastEx){lastEx=r.ex;h+='<div class="sub-h">'+(P.replaced[r.ex]?'Replaced exercise <span class="mono">'+esc(r.ex)+'</span>, not counted':'Exercise <span class="mono">'+esc(r.ex)+'</span>')+'</div>'}
+    ROWS.push(r);h+=rowHtml(ROWS.length-1)})}
+  h+='</div></div>'});
+ h+='</div></div></div>';document.getElementById('d1').innerHTML=h}
+document.getElementById('d1').addEventListener('click',function(e){var b;
+ if(b=e.target.closest('[data-replay]')){e.stopPropagation();go(b.dataset.replay);return}
+ if(b=e.target.closest('[data-trace]')){go('#trace/'+b.dataset.trace);return}
+ if(b=e.target.closest('.who button')){go('#timeline/'+PS[+b.dataset.p].id);return}
+ if(b=e.target.closest('.chip')){var k=b.dataset.k;sel2.on[k]=!sel2.on[k];var sc=document.querySelector('#d1 .tl-body'),top=sc?sc.scrollTop:0;d2();sc=document.querySelector('#d1 .tl-body');if(sc)sc.scrollTop=top;return}
+ if(b=e.target.closest('[data-all]')){groupsOf(PS[sel2.p]).ids.forEach(function(g){sel2.open[g]=true});d2();return}
+ if(b=e.target.closest('[data-none]')){sel2.open={};d2();return}
+ if(b=e.target.closest('[data-jump]')){e.preventDefault();sel2.open[b.dataset.jump]=true;d2();var x=document.getElementById('g-'+b.dataset.jump);if(x)x.scrollIntoView({block:'start'});return}
+ if(b=e.target.closest('.grp-h')){sel2.open[b.dataset.g]=!sel2.open[b.dataset.g];var sc2=document.querySelector('#d1 .tl-body'),t2=sc2?sc2.scrollTop:0;d2();sc2=document.querySelector('#d1 .tl-body');if(sc2)sc2.scrollTop=t2;return}
+ if(e.target.closest('.det'))return;
+ if(b=e.target.closest('.ev')){var d=b.querySelector('.det');if(!d.dataset.built){d.innerHTML=detHtml(+b.dataset.r);d.dataset.built='1'}b.classList.toggle('open')}});
+
+/* ---------------- trace explorer ---------------- */
+var sel3={p:'all',l:'all',ty:'all',id:null,span:0,tab:'in'};
+var COL={ExercisePlanner:'var(--doing)',SyntheticDataGenerator:'var(--accent)',QualityJudge:'var(--warn)',OpeningMessageGenerator:'var(--chat)',AITutorChatbot:'var(--chat)',ExerciseReviewer:'var(--review)','http.log':'var(--llm)'};
+function d3(){
+ var list=ALLTR.filter(function(c){return(sel3.p==='all'||c._p===sel3.p)&&(sel3.l==='all'||c.grp===sel3.l)&&(sel3.ty==='all'||c.type===sel3.ty)});
+ if(!sel3.id||!list.some(function(c){return c._uid===sel3.id})){sel3.id=list.length?list[0]._uid:null;sel3.span=0}
+ var c=sel3.id?TRBY[sel3.id]:null;
+ var h=topbar('<b>Traces</b>'+(c?' &middot; <span class="mono">'+esc(c.id)+'</span>':''),'<span class="pill">'+list.length+' of '+ALLTR.length+' traces</span>');
+ function opt(v,lab,s){return '<option value="'+esc(v)+'"'+(s===v?' selected':'')+'>'+esc(lab)+'</option>'}
+ var grps=[];ALLTR.forEach(function(t){if(grps.indexOf(t.grp)<0)grps.push(t.grp)});var order=['Pre'].concat(LIDS,['?','Final']);grps.sort(function(a,b){return order.indexOf(a)-order.indexOf(b)});
+ var types=['exercise_generation','exercise_chat','review_script','http'];ALLTR.forEach(function(t){if(types.indexOf(t.type)<0)types.push(t.type)});
+ h+='<div class="tx"><div class="tx-list"><div class="tx-filters"><select id="f-p" aria-label="Participant">'+opt('all','All people',sel3.p)+PS.map(function(P){return opt(P.id,P.id,sel3.p)}).join('')+'</select><select id="f-l" aria-label="Lesson">'+opt('all','All lessons',sel3.l)+grps.map(function(g){return opt(g,g,sel3.l)}).join('')+'</select><select id="f-t" aria-label="Trace type">'+opt('all','All types',sel3.ty)+types.map(function(t){return opt(t,t,sel3.ty)}).join('')+'</select></div><div class="tx-items">';
+ list.forEach(function(x){h+='<div class="tr'+(x._uid===sel3.id?' sel':'')+'" data-id="'+esc(x._uid)+'"><span class="nm">'+(x.success===false?'<span style="color:var(--bad)">&#9679;</span> ':x.success==null?'<span style="color:var(--warn)">&#9679;</span> ':'')+esc(trName(x))+'</span><span class="r">'+(+x.dur||0).toFixed(1)+' s</span><span class="sub">'+esc(x._p)+' &middot; '+esc(x.grp)+' &middot; '+clock(x.started_ms)+'</span><span class="r">'+(x.tok?fk(x.tok.total)+' tok':'n/a')+'</span></div>'});
+ if(!list.length)h+='<div class="empty">No traces match these filters.</div>';
+ h+='</div></div>';
+ if(!c){h+='<div class="tx-mid"><div class="empty">Pick a trace.</div></div><div class="tx-det"></div></div>';document.getElementById('d2').innerHTML=h;return}
+ var sum=0;c.spans.forEach(function(s){sum+=s.dur});var other=c.other_s>0.05?c.other_s:0,tot=Math.max(c.dur||0,sum+other)||1;
+ var reas=c.tok?c.tok.reas:null,fails=c.spans.filter(function(s){return s.failed_attempt}).length;
+ h+='<div class="tx-mid"><div class="pane-h"><div class="row"><b style="font-size:15px">'+esc(trName(c))+'</b>'+condPill(condOf(c._p,c.lesson))+okPill(c)+(c.judge.length>1?'<span class="pill warn">judge attempts '+c.judge.length+'</span>':'')+(c.quality_passed===false?'<span class="pill warn">quality not passed</span>':'')+'</div><div class="row tokrow"><span class="pill">'+esc(c._p)+' &middot; '+esc(c.lesson)+'</span><span class="pill">'+esc(day(c.started_ms))+' '+clock(c.started_ms)+'</span><span class="pill">total '+(+c.dur||0).toFixed(1)+' s</span>'+(c.tok?'<span class="pill llm">'+fk(c.tok.in)+' in</span><span class="pill llm">'+fk(c.tok.out)+' out</span>'+(reas?'<span class="pill llm">'+fk(reas)+' reasoning</span>':''):'<span class="pill">tokens n/a</span>')+(c.http&&c.source==='trace'?'<span class="pill" title="the same call in http.log">http.log '+esc(c.http.id)+' &middot; '+esc(c.http.status)+' &middot; '+fs(c.http.dur)+'</span>':'')+'</div>'+(c.error?'<div class="errbox">'+esc(c.error)+'</div>':'')+'</div>';
+ var step=tot>120?30:tot>60?20:tot>20?10:tot>8?2:1,ticks='';for(var v=0;v<=tot;v+=step){ticks+='<span style="left:'+(100*v/tot).toFixed(2)+'%">'+v+'s</span>'}
+ h+='<div class="wf"><div class="axis"><span>Span</span><div class="ticks">'+ticks+'</div></div>';
+ if(!c.spans.length)h+='<div class="empty">This trace has no spans.</div>';
+ c.spans.forEach(function(s,i){var l=100*s.t0/tot,w=100*s.dur/tot,tk=s.tok?fk(s.tok.in)+'/'+fk(s.tok.out)+(s.tok.reas?'/'+fk(s.tok.reas):''):'n/a';
+  h+='<div class="sp-row'+(i===sel3.span?' sel':'')+'" data-s="'+i+'"'+(s.failed_attempt?' title="Judge failed this attempt: '+esc(s.judge_reason)+'"':'')+'><div class="sp-name"><b>'+esc(s.agent)+'</b><span>'+esc(s.label)+'</span></div><div class="sp-track"><div class="sp-bar'+(s.failed_attempt||s.success===false?' fail':'')+(l+w>72?' lft':'')+'" style="left:'+l.toFixed(2)+'%;width:'+w.toFixed(2)+'%;background-color:'+(s.success===false?'var(--bad)':COL[s.agent]||'var(--llm)')+'">'+(w>18?(+s.dur).toFixed(1)+' s':'')+'<em>'+(w>18?'':(+s.dur).toFixed(1)+' s &middot; ')+tk+'</em></div></div></div>'});
+ if(other)h+='<div class="sp-row other-row" title="Time in the trace that no span covers"><div class="sp-name"><b>other work</b><span>not an LLM call</span></div><div class="sp-track"><div class="sp-bar other'+(100*(sum+other)/tot>72?' lft':'')+'" style="left:'+(100*sum/tot).toFixed(2)+'%;width:'+(100*other/tot).toFixed(2)+'%">'+(100*other/tot>18?other.toFixed(1)+' s':'')+'<em>'+(100*other/tot>18?'':other.toFixed(1)+' s')+'</em></div></div></div>';
+ h+='<div class="foot">Spans have no start times in the log, so they are drawn one after another in file order. '+(other?'Grey: time in the trace not covered by any span (other work, not an LLM call). ':'')+(fails?'Hatched: a judge attempt that failed (hover for the reason).':'')+'</div></div></div>';
+ var s=c.spans[sel3.span]||c.spans[0];
+ var http=c.source==='http';var TABS=http?[['req','Request'],['re','Response']]:[['in','Input messages'],['th','Thinking'],['re','Response'],['pa','Parsed']];
+ if(!TABS.some(function(t){return t[0]===sel3.tab}))sel3.tab=TABS[0][0];
+ h+='<div class="tx-det">';
+ if(s){h+='<div class="pane-h"><div class="row"><b>'+esc(s.agent)+'</b><span class="mono" style="color:var(--muted)">'+esc(s.label)+'</span></div><div class="row tokrow"><span class="pill">'+(+s.dur).toFixed(1)+' s</span>'+(s.tok?'<span class="pill llm">in '+s.tok.in+'</span><span class="pill llm">out '+s.tok.out+'</span>'+(s.tok.reas?'<span class="pill llm">reasoning '+s.tok.reas+'</span>':''):'<span class="pill">tokens n/a</span>')+'<span class="pill" title="'+esc(META.model_note)+'">'+esc(s.model)+'</span>'+(s.failed_attempt?'<span class="pill bad" title="'+esc(s.judge_reason)+'">judge: failed attempt</span>':'')+(s.success===false?'<span class="pill bad">span failed</span>':'')+'</div>'+(s.failed_attempt?'<div class="errbox">Judge: '+esc(s.judge_reason)+'</div>':'')+(s.error?'<div class="errbox">'+esc(s.error)+'</div>':'')+'</div><div class="tabs" role="tablist">';
+  TABS.forEach(function(t){h+='<button role="tab" data-tab="'+t[0]+'" aria-selected="'+(sel3.tab===t[0])+'">'+t[1]+'</button>'});
+  h+='</div><div class="tab-body">';
+  if(sel3.tab==='in'||sel3.tab==='req')h+=s.input.length?s.input.map(function(m){return '<div class="msg"><div class="role"><span>'+esc(m.role)+'</span><span>'+m.content.length+' chars</span></div><pre>'+esc(m.content)+'</pre></div>'}).join(''):'<div class="empty">No input logged.</div>';
+  else if(sel3.tab==='th')h+=s.thinking?'<div class="msg"><div class="role"><span>thinking</span><span>'+(s.tok&&s.tok.reas!=null?s.tok.reas+' tokens':'')+'</span></div><pre>'+esc(s.thinking)+'</pre></div>':'<div class="empty">No thinking logged for this span.</div>';
+  else if(sel3.tab==='re')h+=s.raw?'<div class="msg"><div class="role"><span>'+(http?'response body':'raw_response')+'</span><span>'+(s.tok?s.tok.out+' tokens':s.raw.length+' chars')+'</span></div><pre>'+esc(s.raw)+'</pre></div>':'<div class="empty">No response logged.</div>';
+  else h+=s.parsed!=null?'<div class="msg"><div class="role"><span>parsed_output</span></div><pre>'+esc(typeof s.parsed==='string'?s.parsed:JSON.stringify(s.parsed,null,2))+'</pre></div>':'<div class="empty">No parsed output.</div>';
+  h+='</div>'}
+ else h+='<div class="empty">No span selected.</div>';
+ if(c.snapshot){var names=Object.keys(c.snapshot.sheets||{});h+='<div class="snap-wrap"><span class="label">sheet_snapshot &middot; the sheet when the student sent this message</span>'+(c.user_message?'<div class="bubble u">'+esc(c.user_message)+'</div>':'');
+  names.forEach(function(n){h+='<span class="mono" style="color:var(--muted)">'+esc(n)+'</span>'+grid(c.snapshot.sheets[n],60)});h+='</div>'}
+ h+='</div></div>';
+ var li=document.querySelector('#d2 .tx-items'),top=li?li.scrollTop:0;document.getElementById('d2').innerHTML=h;li=document.querySelector('#d2 .tx-items');if(li)li.scrollTop=top}
+document.getElementById('d2').addEventListener('click',function(e){var b;
+ if(b=e.target.closest('.tr')){go('#trace/'+b.dataset.id);return}
+ if(b=e.target.closest('.sp-row[data-s]')){sel3.span=+b.dataset.s;d3();return}
+ if(b=e.target.closest('[data-tab]')){sel3.tab=b.dataset.tab;d3()}});
+document.getElementById('d2').addEventListener('change',function(e){if(e.target.id==='f-p')sel3.p=e.target.value;if(e.target.id==='f-l')sel3.l=e.target.value;if(e.target.id==='f-t')sel3.ty=e.target.value;sel3.id=null;d3();if(sel3.id)history.replaceState(null,'','#trace/'+sel3.id)});
+
+/* ---------------- no-scores timeline: shared with the participant, so only the event types below are drawn ----------------
+   Own rows on purpose (no evInfo, rowHtml, detHtml, condPill, no P.traces): a new event type stays hidden until it is added here. */
+function nsStep(n){return n==null?'':', step '+(n+1)}
+function nsText(e,qn){var c,q=e.item?'Question '+(qn[e.item]||''):'',it=(D.test_items||{})[e.item];
+ function has(k){return Object.prototype.hasOwnProperty.call(e,k)}
+ function long(s){return '<div class="ns-long">'+esc(s)+'</div>'}
+ switch(e.type){
+  case 'lesson_started':return 'Lesson started';
+  case 'lesson_done':return 'Lesson done';
+  case 'exercise_ready':return 'Exercise ready';
+  case 'document_ready':return 'Reading ready';
+  case 'cell_edit':case 'test_cell_edit':c='<code>'+esc(e.cell)+'</code>';
+   if(!has('content'))return c;
+   return e.content==null||e.content===''?c+' cleared':c+' = <code>'+esc(str(e.content))+'</code>';
+  case 'step_viewed':return e.shown_step==null?'':'Looked at step '+(e.shown_step+1);
+  case 'step_checked':return e.step==null?'':'Step '+(e.step+1)+' checked';
+  case 'hint_requested':return 'Show hint'+nsStep(e.step);
+  case 'answer_requested':return 'Show answer'+nsStep(e.step);
+  case 'review_requested':return e.trigger==='show_answer'?'Show answer':'Finish';
+  case 'review_ready':return 'Review started';
+  case 'review_completed':return 'Review finished';
+  case 'review_abandoned':return 'Review closed';
+  case 'chat_message':return '<b>'+(e.role==='user'?'You':'Tutor')+'</b>'+long(e.text);
+  case 'quiz_answered':c=Array.isArray(e.answer)?e.answer.join(', '):str(e.answer);
+   return 'Quiz question '+(e.q_index+1)+long(e.question)+(c?'<div class="ns-long">Your answer: <b>'+esc(c)+'</b></div>':'');
+  case 'test_started':return 'Final test started';
+  case 'test_submitted':return 'Final test submitted';
+  case 'test_item_viewed':return e.action!=='enter'?'':'<b>'+q+(it&&it.title?': '+esc(it.title):'')+'</b>'+(it&&it.task?long(it.task):'');
+  case 'test_item_result':return e.content?q+', your answer at the end: <code>'+esc(str(e.content))+'</code>':'';
+ }
+ return ''}
+function nsOrder(evs){var seen=[],num={};
+ evs.forEach(function(e){if(e.type==='test_item_viewed'&&e.action==='enter'&&seen.indexOf(e.item)<0)seen.push(e.item);
+  if(e.type==='test_item_result'&&e.item_order!=null)num[e.item]=e.item_order});
+ if(!seen.every(function(x){return num[x]}))seen.forEach(function(x,i){num[x]=i+1});
+ return num}
+function d4(pid,group,time){var el=document.getElementById('d4'),P=PBY[pid],evs=P?P.events.filter(function(e){return e.grp===group}):[],rows='',at=false;
+ if(group==='Final'||LIDS.indexOf(group)>=0){var qn=nsOrder(evs);
+  evs.forEach(function(e){var t=nsText(e,qn);if(!t)return;
+   var ts=utcT(e.t),s=Math.floor((e.t-evs[0].t)/1000),on=!at&&time===ts;if(on)at=true;
+   rows+='<div class="ns-row'+(on?' at':'')+'" data-t="'+ts+'"><span class="ns-tm">'+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+'</span><div class="ns-tx">'+t+'</div></div>'})}
+ if(!rows||(time!=null&&!at)){el.innerHTML='<div class="ns-none">This link does not match anything in the log.</div>';return}
+ el.innerHTML='<div class="ns"><h2>'+(group==='Final'?'Final test':esc(group+' '+lessonTitle(group)))+'</h2>'+rows+'</div>';
+ var x=el.querySelector('.at');if(x)x.scrollIntoView({block:'center'});else scrollTo(0,0)}
+
+if(!location.hash)history.replaceState(null,'','#grid');
+window.VIEWER={PS:PS,PBY:PBY,LES:LES,esc:esc,evInfo:evInfo,show:show,go:go,route:route};
+/* route after the replay script below has run, so a #replay= link works on first load */
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',route);else route();
+})();
+</script>
+<script>
+/*__REPLAY_JS__*/
+</script>
+</body>
+</html>
