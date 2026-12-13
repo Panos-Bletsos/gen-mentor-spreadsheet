@@ -1,5 +1,5 @@
 """
-Learning Path page for the GenMentor frontend: the study's start page (D-02, D-13).
+Learning Path page for the GenMentor frontend: the study's start page.
 
 User flow
 ---------
@@ -17,12 +17,25 @@ User flow
 
 import copy
 import math
+import time
 import streamlit as st
 import config
+from utils import final_test
 from utils.curriculum import CURRICULUM_GOAL_NAME, condition_for, curriculum_goal, group_for, load_curriculum
 from utils.event_log import log_event
 from utils.format import md_text
-from utils.state import EXERCISE_RESET, save_persistent_state
+from utils.state import EXERCISE_RESET, initialize_session_state, save_persistent_state
+
+TEST_PAGE = "pages/final_test.py"
+
+# Right after a server (re)start, a browser already on this URL runs this page without main.py
+# (Streamlit falls back to the pages/ folder). Load the saved state first, or the saves below overwrite it.
+initialize_session_state()
+
+# Lock guard: once the final test is confirmed, lessons are closed for good.
+if final_test.is_locked(st.session_state.get("final_test")):
+    st.switch_page(TEST_PAGE)
+    st.stop()
 
 
 def _open_lesson(n: int, lesson: dict, cond: str):
@@ -73,7 +86,7 @@ def render_learning_path():
 
     st.title("Learning Path")
     st.write("Track your learning progress through the sessions below.")
-    st.caption(f"Participant {pid} (group {group})")
+    st.caption(f"Participant {pid}")  # no group: participants are not told the study design
 
     st.markdown("""
         <style>
@@ -113,7 +126,7 @@ def render_overall_information(goal):
             st.write(f"{learned_sessions}/{total_sessions} sessions completed ({progress}%)")
 
             if learned_sessions == total_sessions:
-                st.success("You have finished the course. Please tell the researcher.")
+                st.success("You have finished the course. Press **Start final test** at the bottom of the page.")
                 st.balloons()
             else:
                 st.info("🚀 Keep going! You’re making great progress.")
@@ -125,7 +138,7 @@ def render_learning_sessions(goal, curriculum, group):
 
     "Learning" (not done) opens the lesson through ``_open_lesson``; any lesson
     can be started in any order. "Completed" (done) is disabled, since
-    reopening a Doing lesson would regenerate its exercise (D-07).
+    reopening a Doing lesson would regenerate its exercise.
 
     Args:
         goal: The curriculum goal dict (``learning_path`` of session dicts).
@@ -149,7 +162,7 @@ def render_learning_sessions(goal, curriculum, group):
 
                 st.markdown(f"<div class='card'><div class='card-header' style='color: {text_color};'>{sid+1}: {session['title']}</div>", unsafe_allow_html=True)
                 cond = condition_for(sid + 1, group)
-                st.caption(f"Condition: {cond}")
+                st.caption(f"Lesson type: {cond}")
 
                 with st.expander("View Session Details", expanded=False):
                     st.info(md_text(session["abstract"]))
@@ -175,4 +188,41 @@ def render_learning_sessions(goal, curriculum, group):
                         st.button("Completed", key=start_key, use_container_width=True, type="secondary", icon=":material/done_outline:", disabled=True)
 
 
+@st.dialog("Start the final test?")
+def _confirm_final_test(curriculum):
+    """Confirm dialog for the final test. Cancel changes nothing; confirm locks every lesson."""
+    done = st.session_state.get("lessons_done") or {}
+    not_done = [l for l in curriculum if not done.get(l["id"])]
+    if not_done:
+        st.write("You have not finished these lessons:")
+        st.markdown("\n".join(f"- {l['id']}: {l['topic']}" for l in not_done))
+    else:
+        st.write("You have finished every lesson.")
+    st.warning(f"The test runs only once and lasts {final_test.duration_s() // 60} minutes. "
+               "Once you start it, every lesson closes for good.")
+    col_confirm, _space, col_cancel = st.columns([1, 2, 0.7])
+    with col_confirm:
+        if st.button("Start test", type="primary"):
+            log_event("test_confirmed", state={}, lessons_not_done=[l["id"] for l in not_done])
+            lessons_done = [l["id"] for l in curriculum if done.get(l["id"])]
+            st.session_state["final_test"] = final_test.create(
+                config.participant_id, lessons_done, final_test.load_items(), time.time())
+            st.session_state["current_lesson"] = None
+            save_persistent_state()
+            st.switch_page(TEST_PAGE)
+    with col_cancel:
+        if st.button("Cancel"):
+            st.rerun()
+
+
+def render_final_test_button():
+    """Always shown at the bottom of the learning path, even with no lesson done."""
+    st.divider()
+    st.write("#### 📝 Final Test")
+    st.write("Start the final test after your last lesson.")
+    if st.button("Start final test", type="primary", icon=":material/quiz:", key="start_final_test"):
+        _confirm_final_test(load_curriculum())
+
+
 render_learning_path()
+render_final_test_button()

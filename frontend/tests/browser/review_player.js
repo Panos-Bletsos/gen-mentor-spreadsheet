@@ -1,8 +1,8 @@
-// Player checks for the tutor review (Tasks 4-5 of docs/superpowers/plans/2026-10-20-interactive-answer-review.md).
+// Player checks for the tutor review.
 // Needs the frontend: PARTICIPANT_ID=2 REVIEW_FORCE_FALLBACK=1 bash ./scripts/start_frontend.sh 8621
 //   node frontend/tests/browser/review_player.js [rich|l10|jump|app|all]
 // rich: L2 with a hand-made script (every action type) at the real pace; l10: L10 plain script, fast;
-// jump: jumpToReviewEnd mid-review; app: the whole flow through the page (Show answer -> Replay review).
+// jump: jumpToReviewEnd mid-review; app: the whole flow through the page (Show answer -> end of review).
 const L = require("./lib");
 const fs = require("fs");
 const path = require("path");
@@ -327,7 +327,8 @@ async function jump(browser) {
   await ctx.close();
 }
 
-/** Whole flow through the page: Show answer -> plain script (REVIEW_FORCE_FALLBACK=1) -> Next to the end -> Replay review. */
+/** Whole flow through the page: Show answer -> plain script (REVIEW_FORCE_FALLBACK=1) -> Next to the end.
+ *  "Try a new exercise" and "Replay review" are hidden for the study (review_page.SHOW_AFTER_REVIEW_BUTTONS = False). */
 async function app(browser, lesson) {
   L.seed(`seed-${lesson}-v2.json`);
   const { ctx, page } = await newPage(browser);
@@ -343,16 +344,12 @@ async function app(browser, lesson) {
   await page.screenshot({ path: `${OUT}/review-app-${lesson}-playing.png` });
   ok(`app ${lesson}: panel note shown`, await page.getByText("Buttons are paused while the tutor explains.").count() > 0);
   while ((await state(frame)).playing) await nextWhenReady(page, frame);
-  ok(`app ${lesson}: Try a new exercise / Replay review appear`, await page.getByRole("button", { name: "Replay review" }).waitFor({ timeout: 30000 }).then(() => true, () => false)
-     && await page.getByRole("button", { name: "Try a new exercise" }).count() === 1);
-  await L.sleep(1500);
-  await page.screenshot({ path: `${OUT}/review-app-${lesson}-done.png` });
-  await page.getByRole("button", { name: "Replay review" }).click();
-  ok(`app ${lesson}: Replay review plays again`, await waitFor(frame, () => _rv.playing && _rv.replay, null, 30000));
-  await frame.evaluate(() => { window.__REVIEW_SPEED__ = 0.1; });
-  while ((await state(frame)).playing) await nextWhenReady(page, frame);
-  await page.getByRole("button", { name: "Replay review" }).waitFor({ timeout: 30000 }).catch(() => {});
+  ok(`app ${lesson}: finished note shown`, await page.getByText("Exercise finished. Use ← Lessons to go on.").waitFor({ timeout: 30000 }).then(() => true, () => false));
   await L.sleep(2500);
+  ok(`app ${lesson}: no Try a new exercise / Replay review after the review`,
+     await page.getByRole("button", { name: "Try a new exercise" }).count() === 0
+     && await page.getByRole("button", { name: "Replay review" }).count() === 0);
+  await page.screenshot({ path: `${OUT}/review-app-${lesson}-done.png` });
   const ev = L.events();
   const types = ev.map((e) => e.event || e.type);
   const edits = ev.filter((e) => (e.event || e.type) === "cell_edit").map((e) => e.cell);
@@ -360,9 +357,10 @@ async function app(browser, lesson) {
   // The click's own check (trigger review) may solve the student's step; no tutor write may solve one.
   ok(`app ${lesson}: no step_solved after the attempt is saved`, types.includes("attempt_snapshot") && !ev.slice(types.indexOf("attempt_snapshot")).some((e) => (e.event || e.type) === "step_solved"));
   const completed = ev.filter((e) => (e.event || e.type) === "review_completed");
-  ok(`app ${lesson}: two review_completed (first + replay) with watch_ms`, completed.length === 2 && completed.every((e) => e.watch_ms > 0) && completed[1].replay === true,
+  ok(`app ${lesson}: one review_completed with watch_ms`, completed.length === 1 && completed[0].watch_ms > 0 && completed[0].replay === false,
      completed.map((e) => ({ replay: e.replay, watch_ms: e.watch_ms })));
-  ok(`app ${lesson}: slide_viewed logged for both plays`, ev.filter((e) => (e.event || e.type) === "slide_viewed").length === 2 * ev.find((e) => (e.event || e.type) === "review_ready").n_slides, types.filter((t) => /slide|review/.test(t)));
+  ok(`app ${lesson}: slide_viewed logged once per slide`, ev.filter((e) => (e.event || e.type) === "slide_viewed").length === ev.find((e) => (e.event || e.type) === "review_ready").n_slides, types.filter((t) => /slide|review/.test(t)));
+  ok(`app ${lesson}: no review_replay_requested`, !types.includes("review_replay_requested"));
   ok(`app ${lesson}: iframe never reloaded`, await frame.evaluate(() => window.__marker === 1));
   await ctx.close();
 }

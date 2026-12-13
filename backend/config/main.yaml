@@ -19,7 +19,7 @@ llm:                      # global default: every step not listed below
 
 # Per-step choices. Each entry is merged over `llm`; missing fields come from `llm`.
 # Text condition steps use the same flagship as the Doing condition on purpose,
-# so RQ1 compares teaching methods, not models.
+# so a comparison of the two conditions compares teaching methods, not models.
 llm_overrides:
   exercise_planner:        {reasoning_effort: high}
   exercise_data_and_judge: {reasoning_effort: medium}

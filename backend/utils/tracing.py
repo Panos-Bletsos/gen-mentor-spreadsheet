@@ -27,15 +27,20 @@ from pathlib import Path
 from typing import Any, Generator
 from uuid import uuid4
 
+from utils.participant_logs import current_participant, participant_dir
+
 logger = logging.getLogger("tracing")
 
 TRACES_DIR = Path(__file__).parent.parent / "logs" / "traces"
 
 
 def _traces_file() -> Path:
-    TRACES_DIR.mkdir(parents=True, exist_ok=True)
+    # Per-participant traces only when PARTICIPANT_LOGS_DIR is set and the request named a participant.
+    pdir = participant_dir(current_participant.get())
+    folder = pdir / "traces" if pdir is not None else TRACES_DIR
+    folder.mkdir(parents=True, exist_ok=True)
     date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    return TRACES_DIR / f"traces_{date_str}.jsonl"
+    return folder / f"traces_{date_str}.jsonl"
 
 
 def _append_event(event: dict) -> None:

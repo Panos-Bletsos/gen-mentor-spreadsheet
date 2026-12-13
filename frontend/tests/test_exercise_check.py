@@ -227,7 +227,7 @@ def _solved(events, step):
 
 
 def test_bad_snapshot_does_not_untick_solved_step(sandbox, monkeypatch):
-    """B-P902b-2: a half-loaded snapshot (formula, no value yet) must not un-solve a step."""
+    """A half-loaded snapshot (formula, no value yet) must not un-solve a step."""
     _, events = sandbox
     live = {"cd": dict(WRONG, **{"1": RIGHT["1"]})}
     monkeypatch.setattr(sje, "streamlit_js_eval", _fake_js(live))
@@ -247,11 +247,11 @@ def test_bad_snapshot_does_not_untick_solved_step(sandbox, monkeypatch):
     _click(at, "Check my work")
     _click(at, "Check my work")
     assert _solved(events, 0) == 1                       # never logged twice
-    assert sum(e["type"] == "lesson_done" for e in _lines(events)) == 0   # no Finish: the lesson stays open (plan 12)
+    assert sum(e["type"] == "lesson_done" for e in _lines(events)) == 0   # no Finish: the lesson stays open
 
 
 def test_iframe_gets_sheet_key_before_univer_js(sandbox, monkeypatch):
-    """Q-09: the saved-sheet key is set before univer.js runs; a hint draws in the live iframe, never reloads it."""
+    """The saved-sheet key is set before univer.js runs; a hint draws in the live iframe, never reloads it."""
     import streamlit.components.v1 as components
     htmls, calls = [], []
     monkeypatch.setattr(components, "html", lambda html, **kw: htmls.append(html))
@@ -271,7 +271,7 @@ def test_iframe_gets_sheet_key_before_univer_js(sandbox, monkeypatch):
 
 
 def test_chat_fallback_is_logged_when_backend_down(sandbox, monkeypatch):
-    """F4: the assistant fallback line is logged like any other chat reply."""
+    """The assistant fallback line is logged like any other chat reply."""
     _, events = sandbox
     import utils.request_api as api
     monkeypatch.setattr(api, "chat_with_tutor_exercise", lambda *a, **kw: None)
@@ -316,7 +316,7 @@ def test_try_again_sends_one_request_per_click(sandbox, monkeypatch):
 
 
 def test_new_exercise_button_only_when_quality_failed(sandbox, monkeypatch):
-    """Plan 05: the button shows only for quality_passed False, and not once the lesson is done."""
+    """The button shows only for quality_passed False, and not once the lesson is done."""
     cases = [({"quality_passed": False}, {}, True), ({"quality_passed": True}, {}, False),
              (None, {}, False), ({"quality_passed": False}, {"L1": True}, False)]
     for quality, done, shown in cases:
@@ -331,7 +331,7 @@ def test_new_exercise_button_only_when_quality_failed(sandbox, monkeypatch):
 
 
 def test_new_exercise_replaces_broken_one(sandbox, monkeypatch):
-    """Plan 05: a new exercise with the same topic, empty chat and steps; regenerated logged before ready."""
+    """A new exercise with the same topic, empty chat and steps; regenerated logged before ready."""
     _, events = sandbox
     import streamlit.components.v1 as components
     import utils.request_api as api
@@ -379,7 +379,7 @@ def test_new_exercise_replaces_broken_one(sandbox, monkeypatch):
 
 
 def test_new_exercise_click_logged_before_generation(sandbox, monkeypatch):
-    """Plan 07: the click is logged at once (wait start for lesson time), also when the generation then fails."""
+    """The click is logged at once (wait start for lesson time), also when the generation then fails."""
     _, events = sandbox
     import utils.request_api as api
     monkeypatch.setattr(api, "start_exercise", lambda **kw: None)
@@ -401,7 +401,7 @@ def test_new_exercise_click_logged_before_generation(sandbox, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Plan 12: step_checked; Finish at any time ends the lesson (now through the review)
+# step_checked; Finish at any time ends the lesson (now through the review)
 # ---------------------------------------------------------------------------
 
 def _fake_js_cached(cell_data):
@@ -474,7 +474,7 @@ def _path_app(store):
 
 
 def test_step_checked_logged_once_per_change(sandbox, monkeypatch):
-    """Also covers test_check_history_survives_reload (merged): a reload logs no new line."""
+    """Also checks that a reload logs no new line."""
     store, events = sandbox
     live = {"cd": WRONG}
     at = _start(monkeypatch, live)
@@ -539,8 +539,9 @@ def test_learning_path_no_locks_and_conditions(sandbox, monkeypatch):
     assert not at.exception
     learning = [b for b in at.button if b.label == "Learning"]
     assert len(learning) == 10 and not any(b.disabled for b in learning)
-    conds = [c.value for c in at.caption if c.value.startswith("Condition: ")]
-    assert conds[:2] == ["Condition: Doing", "Condition: Text"] and len(conds) == 10
+    conds = [c.value for c in at.caption if c.value.startswith("Lesson type: ")]
+    assert conds[:2] == ["Lesson type: Doing", "Lesson type: Text"] and len(conds) == 10
+    assert not any(c.value.startswith("Condition") or "group" in c.value for c in at.caption)
     assert not any("Re-schedule" in b.label for b in at.button)
     assert not any(e.label in ("View Skill Details", "Re-schedule Learning Path") for e in at.expander)
     assert at.session_state["goals"][0]["learning_goal"] == CURRICULUM_GOAL_NAME
@@ -563,7 +564,9 @@ def test_learning_path_out_of_order_routing(sandbox):
 
 
 def test_learning_path_done_state_and_finish_message(sandbox):
-    finish = "You have finished the course. Please tell the researcher."
+    finish = "You have finished the course. Press **Start final test** at the bottom of the page."
+    at = _path_app_fresh({})
+    assert any(b.label == "Start final test" for b in at.button)  # shown even with 0 lessons done
     at = _path_app_fresh({"L3": True})
     done, button = _card(at, 3)
     assert done is True and button.label == "Completed" and button.disabled
@@ -573,6 +576,59 @@ def test_learning_path_done_state_and_finish_message(sandbox):
     at = _path_app_fresh({f"L{n}": True for n in range(1, 11)})
     assert finish in [s.value for s in at.success]
     assert not any(b.label == "Learning" for b in at.button)
+
+
+def _open_test_dialog(at):
+    next(b for b in at.button if b.label == "Start final test").click().run()
+    assert not at.exception
+    return at
+
+
+def test_final_test_dialog_cancel_changes_nothing(sandbox):
+    _, events = sandbox
+    at = _open_test_dialog(_path_app_fresh({"L1": True}))
+    text = " ".join(m.value for m in at.markdown)
+    assert "L2:" in text and "L10:" in text and "L1:" not in text
+    assert "30 minutes" in at.warning[0].value and "only once" in at.warning[0].value
+    next(b for b in at.button if b.label == "Cancel").click().run()
+    assert "final_test" not in at.session_state
+    assert not events.exists() or "test_confirmed" not in events.read_text()
+
+
+def test_final_test_dialog_confirm_locks_and_logs(sandbox, monkeypatch):
+    import streamlit as st
+    import utils.final_test as ft
+    _, events = sandbox
+    switched = []
+    monkeypatch.setattr(st, "switch_page", lambda page: switched.append(page) or st.stop())
+    # AppTest 1.40 has no fragment reruns, so a click inside st.dialog never reaches it.
+    # Render the dialog inline and press "Start final test" then "Start test" in one run.
+    real_button = st.button
+    monkeypatch.setattr(st, "dialog", lambda *a, **k: (lambda f: f))
+    monkeypatch.setattr(st, "button", lambda label, *a, **k: real_button(label, *a, **k)
+                        or label in ("Start final test", "Start test"))
+    at = _path_app_fresh({"L1": True, "L3": True})
+    assert switched == ["pages/final_test.py"]
+    monkeypatch.setattr(st, "button", real_button)
+    t = at.session_state["final_test"]
+    assert ft.is_locked(t) and t["phase"] == "rules" and t["lessons_done_at_start"] == ["L1", "L3"]
+    assert at.session_state["current_lesson"] is None
+    line = [json.loads(l) for l in events.read_text().splitlines() if '"test_confirmed"' in l][-1]
+    assert line["lessons_not_done"] == ["L2"] + [f"L{n}" for n in range(4, 11)]
+
+
+def test_lock_guard_sends_lesson_pages_to_the_test(sandbox, monkeypatch):
+    import streamlit as st
+    import utils.final_test as ft
+    switched = []
+    monkeypatch.setattr(st, "switch_page", lambda page: switched.append(page) or st.stop())
+    locked = ft.create(1, [], ft.load_items(), 0.0)
+    for page in ("learning_path.py", "exercise.py", "knowledge_document.py"):
+        at = AppTest.from_file(str(FRONTEND / "pages" / page), default_timeout=30)
+        at.session_state["final_test"] = locked
+        at.run()
+        assert not at.exception, page
+    assert switched == ["pages/final_test.py"] * 3
 
 
 def _path_app_fresh(done=None):
@@ -602,7 +658,7 @@ def test_normal_chat_payload_unchanged(sandbox, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Panel redesign: one step at a time (docs/superpowers/plans/2026-10-21-exercise-panel-redesign.md)
+# Exercise panel: one step at a time
 # ---------------------------------------------------------------------------
 
 def _key(at, key):
@@ -682,3 +738,30 @@ def test_fold_logs_panel_toggled(sandbox, monkeypatch):
     assert any(c.value == "Attendance" for c in at.caption) and any(b.key == "pill_0" for b in at.button)
     toggles = [(e["part"], e["open"]) for e in _of(events, "panel_toggled")]
     assert toggles == [("scenario", False), ("step", False), ("step", True), ("scenario", True)]
+
+
+def test_learning_path_as_first_script_loads_saved_state(sandbox):
+    """Regression: right after a server (re)start, a browser on /learning_path runs the page without main.py
+    (Streamlit's pages/ fallback). The page must still load data_store.json, or it saves over it and the
+    final-test dialog sees no lessons done (wrong lessons_done_at_start)."""
+    store, events = sandbox
+    store.write_text(json.dumps({"lessons_done": {"L1": True}, "_lessons_started": ["L1"]}))
+    at = AppTest.from_file(str(FRONTEND / "pages" / "learning_path.py"), default_timeout=30)
+    at.run()                                        # nothing seeded: a fresh session
+    assert not at.exception
+    assert at.session_state["lessons_done"] == {"L1": True}
+    saved = json.loads(store.read_text())
+    assert saved["lessons_done"] == {"L1": True} and saved["_lessons_started"] == ["L1"]
+    _toggle, button = _card(at, 1)
+    assert button.label == "Completed"
+
+
+def test_learning_path_as_first_script_keeps_the_lock(sandbox):
+    """Same entry path: a saved, confirmed final test must still close the lessons."""
+    from utils import final_test as ft
+    store, events = sandbox
+    store.write_text(json.dumps({"final_test": ft.create(1, [], ft.load_items(), 0.0)}))
+    at = AppTest.from_file(str(FRONTEND / "pages" / "learning_path.py"), default_timeout=30)
+    at.run()                                        # switch_page cannot resolve under AppTest; nothing renders
+    assert not [b for b in at.button if b.label == "Learning"]
+    assert "Learning Path" not in [t.value for t in at.title]

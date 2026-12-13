@@ -8,6 +8,7 @@ before set_page_config() so that state is warm before any UI command is issued.
 set_page_config() must itself be the first true Streamlit UI command in the script.
 """
 import streamlit as st
+import config
 from utils.state import initialize_session_state, change_selected_goal_id, save_persistent_state, load_persistent_state, _get_data_store_path
 
 # Must run before any st.* UI call so all keys exist when pages render.
@@ -48,7 +49,7 @@ def show_reset_dialog():
             try:
                 data_path = _get_data_store_path()
             except Exception:
-                data_path = Path(__file__).resolve().parent / "user_data" / "data_store.json"
+                data_path = config.user_data_dir / "data_store.json"
             try:
                 data_path.parent.mkdir(parents=True, exist_ok=True)
             except Exception:
@@ -90,13 +91,20 @@ def show_reset_dialog():
                 except Exception:
                     pass
 
-# Study navigation (D-13): Learning Path is the only entry point; no unlock, any lesson in any order.
+# Study navigation: Learning Path is the only entry point; no unlock, any lesson in any order.
 # Nav is hidden so the GenMentor pages (onboarding, goals, dashboard) cannot be reached; they stay on
-# disk, unregistered. The floating chatbot is rendered by knowledge_document.py only (Q-06: hidden in Doing lessons).
-learning_path = st.Page("pages/learning_path.py", title="Learning Path", icon=":material/flag:", default=True, url_path="learning_path")
-knowledge_document = st.Page("pages/knowledge_document.py", title="Reading", icon=":material/menu_book:", url_path="knowledge_document")
-exercise = st.Page("pages/exercise.py", title="Exercise", icon=":material/edit_note:", url_path="exercise")
-pg = st.navigation([learning_path, exercise, knowledge_document], position="hidden")
+# disk, unregistered. The floating chatbot is rendered by knowledge_document.py only (hidden in Doing lessons).
+# Final test: once it is confirmed, it is the only registered page, so every lesson URL lands on it.
+from utils import final_test
+if final_test.is_locked(st.session_state.get("final_test")):
+    test_page = st.Page("pages/final_test.py", title="Final Test", icon=":material/quiz:", default=True, url_path="final_test")
+    pg = st.navigation([test_page], position="hidden")
+else:
+    learning_path = st.Page("pages/learning_path.py", title="Learning Path", icon=":material/flag:", default=True, url_path="learning_path")
+    knowledge_document = st.Page("pages/knowledge_document.py", title="Reading", icon=":material/menu_book:", url_path="knowledge_document")
+    exercise = st.Page("pages/exercise.py", title="Exercise", icon=":material/edit_note:", url_path="exercise")
+    test_page = st.Page("pages/final_test.py", title="Final Test", icon=":material/quiz:", url_path="final_test")
+    pg = st.navigation([learning_path, exercise, knowledge_document, test_page], position="hidden")
 
 try:
     if st.session_state.get("_autosave_enabled", True):

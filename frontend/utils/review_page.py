@@ -326,7 +326,7 @@ def try_new_exercise() -> None:
 
 
 def replay_review() -> None:
-    """"Replay review": play the same script again from the student's attempt (G8: this overwrites
+    """"Replay review": play the same script again from the student's attempt (this overwrites
     edits made to step cells after the review)."""
     ss = st.session_state
     rv = ss["review"]
@@ -339,9 +339,16 @@ def replay_review() -> None:
     st.rerun()
 
 
+SHOW_AFTER_REVIEW_BUTTONS = False
+
+
 def render_after_review() -> None:
-    """In tutor_panel once the review is done: "Try a new exercise" and "Replay review"."""
-    if review_state() != "done":
+    """In tutor_panel once the review is done: "Try a new exercise" and "Replay review".
+
+    Hidden for the study (SHOW_AFTER_REVIEW_BUTTONS = False): one exercise and one review per Doing
+    lesson. try_new_exercise() and replay_review() are kept. "← Lessons" and the chat stay on.
+    """
+    if not SHOW_AFTER_REVIEW_BUTTONS or review_state() != "done":
         return
     off = st.session_state.get("_pending_tutor_action") is not None
     with st.container(key=AFTER_REVIEW_KEY):

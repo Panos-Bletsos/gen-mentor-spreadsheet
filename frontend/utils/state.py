@@ -40,6 +40,7 @@ PERSIST_KEYS = [
     "exercise_skill_gaps",
     "lessons_done",
     "current_lesson",
+    "final_test",
     "_lessons_started",
     "current_step_index",
     "cell_results",
@@ -55,23 +56,23 @@ PERSIST_KEYS = [
     "shown_step",
 ]
 
-# Per-exercise step state (D-07..D-09). Persisted, so a reload keeps hints, answers and ticks;
+# Per-exercise step state. Persisted, so a reload keeps hints, answers and ticks;
 # reset whenever a new exercise starts (learning_path._open_lesson, exercise.render_loading).
 STEP_STATE_RESET = {
     "current_step_index": 0, "cell_results": {}, "answered_steps": [], "hinted_steps": [],
     "solved_steps": [], "active_highlights": None,
-    "check_history": [], "exercise_finished": False,  # plan 12: step_checked history, closed after Finish
-    "shown_step": None,  # panel redesign: the step shown in the card (None = first open step)
+    "check_history": [], "exercise_finished": False,  # step_checked history, closed after Finish
+    "shown_step": None,  # the step shown in the card (None = first open step)
 }
 
-# Exercise keys cleared when a new Doing lesson starts (one exercise per lesson, D-07)
-# or when "Get a new exercise" replaces one that failed the quality check (plan 05).
+# Exercise keys cleared when a new Doing lesson starts (one exercise per lesson)
+# or when "Get a new exercise" replaces one that failed the quality check.
 EXERCISE_RESET = {
     "exercise_messages": [], "exercise_plan": None, "exercise_id": None, "exercise_topic": None,
     "_snapshot_nonce": 0, "_last_snapshot_nonce": -1, "_last_sheet_snapshot": {},
     "_pending_tutor_action": None, "_snapshot_wait_count": 0,
     "_last_selection": None, "_check_feedback": None, "exercise_regenerated_from": None,
-    "review": None, "exercise_try": None,  # interactive answer review (Task 6)
+    "review": None, "exercise_try": None,  # interactive answer review
     "fold_scenario": False, "fold_step": False,  # panel folds: session only, not persisted
     "_review_mounts": [],  # the old exercise's player calls must not run on the new sheet
     **STEP_STATE_RESET,
@@ -79,7 +80,7 @@ EXERCISE_RESET = {
 
 
 def _get_data_store_path():
-    return Path(__file__).resolve().parents[1] / "user_data" / "data_store.json"
+    return config.user_data_dir / "data_store.json"
 
 
 def load_persistent_state():

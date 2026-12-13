@@ -1,12 +1,12 @@
-// End-to-end checks for the tutor review (Task 11 of docs/superpowers/plans/2026-10-20-interactive-answer-review.md).
+// End-to-end checks for the tutor review.
 // E1-E4, E6, E7: PARTICIPANT_ID=2 REVIEW_FORCE_FALLBACK=1 bash ./scripts/start_frontend.sh 8621, no backend.
 // E5: the same without REVIEW_FORCE_FALLBACK (no backend). E8: backend up, no REVIEW_FORCE_FALLBACK (one paid call).
 //   node frontend/tests/browser/review_e2e.js E1|E2|E3|E4|E5|E7|E8|H1|H2|W1|B1|N1|X1     (E1 runs E6 after it)
 // H1, H2: the visual hint (Show hint for step N in the step card), same server as E1.
-// W1, B1 (docs/superpowers/plans/2026-10-21-review-pace-scroll-bubble.md), same server as E1:
+// W1, B1: review pace, scrolling and caption bubble, same server as E1:
 //   W1 scrolling on a sheet wider than the grid + wheel while waiting for Next,
 //   B1 the caption bubble at 1280x720 and 1512x982.
-// N1 (docs/superpowers/plans/2026-10-21-teaching-review-click-next.md): click Next after every beat,
+// N1: click Next after every beat,
 //   no auto-advance, Back to the previous beat, Replay of the current beat. Same server as E1.
 // X1: Show answer on L10, back to Lessons (mid-review, then after the review ended), open L8: the old
 //   review must not replay on the new sheet. The case serves a mock /start-exercise on 8622 itself, so start the
@@ -88,7 +88,7 @@ async function typingBlocked(page, frame, tag) {
   ok(`${tag}: real typing ignored while locked (${a1})`, after.v === before.v && !after.f && !q.length, { before, after, q });
 }
 
-// Panel redesign: "Get a hint" became the step card's hint row ("Show hint for step N"); it may be absent
+// The hint button is the step card's hint row ("Show hint for step N"); it may be absent
 // (step hinted already, or every step done), so a missing hint button counts as off.
 const PANEL_BTNS = ["Check my work", "Show answer", "Finish Exercise"];
 async function panelDisabled(page) {
@@ -107,16 +107,20 @@ async function pausedPanel(page, tag) {
   ok(`${tag}: panel buttons disabled during playback`, Object.values(dis).every((d) => d === true), dis);
 }
 
-/** Panel buttons: Check/Hint/Show answer/Finish disabled, chat on, Try a new exercise + Replay review shown. */
+/** Panel buttons: Check/Hint/Show answer/Finish disabled, chat on, "← Lessons" on. "Try a new exercise" and
+ *  "Replay review" are hidden for the study (review_page.SHOW_AFTER_REVIEW_BUTTONS = False). */
 async function afterPanel(page, tag) {
-  const shown = await page.getByRole("button", { name: "Replay review" }).waitFor({ timeout: 30000 }).then(() => true, () => false);
+  const shown = await page.getByText("Exercise finished. Use ← Lessons to go on.").waitFor({ timeout: 30000 }).then(() => true, () => false);
   await L.sleep(800);
   const dis = await panelDisabled(page);
   const chat = page.locator('[data-testid="stChatInputTextArea"]');
   const chatOn = (await chat.count()) ? await chat.isEnabled() : false;
-  ok(`${tag}: after-review panel (Try a new exercise + Replay review, buttons off, chat on)`,
-     shown && (await page.getByRole("button", { name: "Try a new exercise" }).count()) === 1 &&
-     Object.values(dis).every((d) => d === true) && chatOn, { shown, dis, chatOn });
+  const hidden = (await page.getByRole("button", { name: "Try a new exercise" }).count()) === 0 &&
+                 (await page.getByRole("button", { name: "Replay review" }).count()) === 0;
+  const back = page.getByRole("button", { name: "← Lessons" });
+  const backOn = (await back.count()) ? await back.first().isEnabled() : false;
+  ok(`${tag}: after-review panel (no Try a new exercise / Replay review, buttons off, chat on, ← Lessons on)`,
+     shown && hidden && Object.values(dis).every((d) => d === true) && chatOn && backOn, { shown, hidden, dis, chatOn, backOn });
 }
 
 async function stepFormulas(frame, cells) {
@@ -159,7 +163,7 @@ async function markerKept(frame, tag) {
   ok(`${tag}: iframe never reloaded (__marker === 1)`, await frame.evaluate(() => window.__marker === 1).catch(() => false));
 }
 
-/* ---------------- E1 Show answer (L2), then E6 Replay and retry ---------------- */
+/* ---------------- E1 Show answer (L2), then E6 after-review buttons hidden ---------------- */
 async function E1(browser) {
   const { ctx, page, frame, seedData } = await open(browser, "seed-L2-v2.json", "L2");
   await L.typeCell(page, frame, "E2", "=SUM(C2,C7)");
@@ -214,7 +218,7 @@ async function E1(browser) {
   ok("E1: no step_solved after review_requested", !e.slice(iReq).some((x) => x.type === "step_solved"));
   await cellsCorrect(frame, seedData, "E1");
   await page.screenshot({ path: `${OUT}/E1-after.png` });
-  // Typing after the review: works; logged at the next drain (Replay review below), with try 1.
+  // Typing after the review: works; logged at the next drain (the chat message in E6 below), with try 1.
   const free = await freeCell(frame);
   await L.typeCell(page, frame, free, "55");
   ok(`E1: typing after the review works (${free})`, Number((await L.cell(frame, free)).v) === 55);
@@ -230,37 +234,23 @@ async function E1(browser) {
   await markerKept(frame, "E1");
   ok("E1: no page errors", !page.__errs.length, page.__errs);
 
-  /* E6 */
-  const doneBefore = await page.locator('.st-key-step_strip button:text-is("✓")').count();
-  await page.getByRole("button", { name: "Replay review" }).click();
-  ok("E6: Replay review plays again", await waitFor(frame, () => _rv.playing && _rv.replay, null, 30000));
-  await L.sleep(1500);  // let the rerun that sets state "playing" land
-  ok("E6: panel note", (await page.getByText("Buttons are paused while the tutor explains.").count()) > 0);
-  await pausedPanel(page, "E6");
-  const doneDuring = await page.locator('.st-key-step_strip button:text-is("✓")').count();
-  ok("E6: struck steps kept during replay", doneDuring === doneBefore, { doneBefore, doneDuring });
-  await frame.evaluate(() => { window.__REVIEW_SPEED__ = 0.05; });
-  await playToEnd(page, frame);
-  await afterPanel(page, "E6");
+  /* E6: "Try a new exercise" and "Replay review" are hidden for the study (SHOW_AFTER_REVIEW_BUTTONS = False). */
+  ok("E6: no Try a new exercise / Replay review after the review",
+     (await page.getByRole("button", { name: "Try a new exercise" }).count()) === 0 &&
+     (await page.getByRole("button", { name: "Replay review" }).count()) === 0);
+  // A chat message bumps the snapshot nonce, so the after-review edit is drained (no backend: the reply is the error text).
+  const chatBox = page.locator('[data-testid="stChatInputTextArea"]');
+  await chatBox.fill("Thanks");
+  await chatBox.press("Enter");
+  await waitUntil(async () => ofType("chat_message").some((x) => x.role === "user"), 30000);
   await L.sleep(2000);
   const e2 = ev();
   const fe = e2.find((x) => x.type === "cell_edit" && x.cell === free);
   ok("E1: the after-review edit is a cell_edit with try 1", fe && fe.try === 1, fe);
-  ok("E6: review_replay_requested", e2.some((x) => x.type === "review_replay_requested"));
-  const rep = e2.slice(e2.findIndex((x) => x.type === "review_replay_requested")).filter((x) => /^slide_|^review_completed/.test(x.type));
-  ok("E6: replay events tagged replay: true, ends with review_completed", rep.length > 1 && rep.every((x) => x.replay === true) && rep[rep.length - 1].type === "review_completed", rep.map((x) => [x.type, x.slide, x.replay]));
+  ok("E6: no review_replay_requested or new_exercise_requested", !e2.some((x) => x.type === "review_replay_requested" || x.type === "new_exercise_requested"));
+  ok("E6: exercise_try stays 1", store().exercise_try === 1, store().exercise_try);
   await cellsCorrect(frame, seedData, "E6");
   await markerKept(frame, "E6");
-  await page.getByRole("button", { name: "Try a new exercise" }).click();
-  const err = await page.getByText("Could not generate exercise").waitFor({ timeout: 90000 }).then(() => true, () => false);
-  ok("E6: Try a new exercise -> generation fails with the existing error (backend down)", err);
-  await page.screenshot({ path: `${OUT}/E6-retry-error.png` });
-  const e3b = ev();
-  const ne = e3b.find((x) => x.type === "new_exercise_requested");
-  const after = e3b.slice(e3b.indexOf(ne) + 1);
-  ok("E6: new_exercise_requested{retry}", ne && ne.reason === "retry", ne);
-  ok("E6: exercise_try is 2 in the store; later events carry try 2", store().exercise_try === 2 && after.every((x) => x.try === 2),
-     { store_try: store().exercise_try, after: after.map((x) => [x.type, x.try]) });
   await ctx.close();
 }
 
@@ -767,7 +757,7 @@ async function N1(browser) {
   const payload = fixture("l9-review.json");
   L.seed("seed-L9-p101.json");
   const { ctx, page } = await newPage(browser, 1440, 900);
-  // The seed has L9 done and its exercise (p101, ef20e1c4) still current: open the exercise page directly.
+  // The seed has L9 done and its exercise (ef20e1c4) still current: open the exercise page directly.
   // That page keeps the app's side menu, so the frame sits lower: scroll it into view for real clicks.
   await page.goto(L.BASE + "exercise");
   const frame = await L.univerFrame(page);

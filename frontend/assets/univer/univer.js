@@ -1,5 +1,6 @@
 var univerAPI;
-var SHEET_STORE = "gm_sheet";  // {key: "<exercise id>", snap} (Q-09)
+var SHEET_STORE = "gm_sheet";  // {key: "<exercise id>", snap}
+function _sheetStore() { return window.__SHEET_STORE__ || SHEET_STORE; }   // final test: one slot per item
 // Paste, fill-down and Delete write cells through set-range-values mutations, not the command.
 var BULK_EDIT = /^sheet\.command\.(paste[\w-]*|auto-fill|clear-selection-content)$/;
 var BULK_MAX = 500;
@@ -30,10 +31,10 @@ var REVIEW_STORE = "gm_review_queue";  // tutor review events (slide_viewed, ...
     // --- Selection / focus tracking ---
     setupSelectionTracking();
 
-    // --- Cell-edit log (G-16): committed edits queue in localStorage until takeEdits() ---
+    // --- Cell-edit log: committed edits queue in localStorage until takeEdits() ---
     setupEditLog();
 
-    // --- Saved sheet (Q-09): a reload shows every edit ---
+    // --- Saved sheet: a reload shows every edit ---
     setupSheetSave();
 })();
 
@@ -41,16 +42,16 @@ var REVIEW_STORE = "gm_review_queue";  // tutor review events (slide_viewed, ...
 function _savedSheet() {
     var key = window.__SHEET_KEY__;
     if (!key) return null;
-    try { var s = JSON.parse(localStorage.getItem(SHEET_STORE) || "null");
+    try { var s = JSON.parse(localStorage.getItem(_sheetStore()) || "null");
           return s && s.key === key ? s.snap : null; } catch (e) { return null; }
 }
 
-/** Save the workbook after every sheet change, so a reload shows every edit (Q-09). */
+/** Save the workbook after every sheet change, so a reload shows every edit. */
 function setupSheetSave() {
     var key = window.__SHEET_KEY__;
     if (!key) return;
     function save() {
-        try { localStorage.setItem(SHEET_STORE, JSON.stringify({ key: key, snap: univerAPI.getActiveWorkbook().save() })); }
+        try { localStorage.setItem(_sheetStore(), JSON.stringify({ key: key, snap: univerAPI.getActiveWorkbook().save() })); }
         catch (e) { console.warn("sheet save:", e); }
     }
     univerAPI.onCommandExecuted(function (cmd) {
@@ -295,7 +296,7 @@ function _findSheetByName(workbook, name) {
 }
 
 var _hintMarks = [];
-/** D-09 hint: canvas box over the step's cells. Not in save(), not a command, so not logged. */
+/** Visual hint: canvas box over the step's cells. Not in save(), not a command, so not logged. */
 function showHint(groups) {
     _hintMarks.forEach(function (d) { try { d.dispose(); } catch (e) {} });
     _hintMarks = [];
@@ -445,7 +446,7 @@ function exportCSV() {
     clearStatusAfter(3000);
 }
 
-/* ===================== Tutor review player (docs/superpowers/specs/2026-10-20-interactive-answer-review-design.md) =====================
+/* ===================== Tutor review player =====================
  * Python drives it through streamlit_js_eval (utils/review_page.py, pages/exercise.py):
  *   lockForReview() -> Promise, startReview(payload), reviewEvents() -> Promise "ended",
  *   takeReviewEvents() -> [events], jumpToReviewEnd(payload), reviewActive().
@@ -568,7 +569,7 @@ async function _rvWaitUntil(until) {
     }
 }
 function _rvRand(lo, hi) { return lo + Math.random() * (hi - lo); }
-function _rvCalc() {   // the formula engine's result lands about 100 ms after a commit (spike)
+function _rvCalc() {   // the formula engine's result lands about 100 ms after a commit
     var p = null;
     try { p = univerAPI.getFormula().onCalculationResultApplied(); } catch (e) {}
     return Promise.race([p || Promise.resolve(), new Promise(function (r) { setTimeout(r, 2000); })]);
@@ -614,7 +615,7 @@ function _rvRender() {
     var wb = univerAPI.getActiveWorkbook();
     return univerAPI._injector.get(UniverEngineRender.IRenderManagerService).getRenderById(wb.getId());
 }
-function _rvScrollToCell(r, c) {   // scrolls only when the cell is off screen (spike)
+function _rvScrollToCell(r, c) {   // scrolls only when the cell is off screen
     try { _rvRender().with(UniverSheetsUi.SheetsScrollRenderController)
             .scrollToRange({ startRow: r, startColumn: c, endRow: r, endColumn: c }); } catch (e) {}
 }
@@ -692,7 +693,7 @@ function _rvTypingCell() {
     catch (e) { return null; }
 }
 
-/** Screen rect (iframe CSS px) of a range on the active sheet (spike formula; frozen rows/cols do not scroll). */
+/** Screen rect (iframe CSS px) of a range on the active sheet (frozen rows/cols do not scroll). */
 function rangeScreenRect(ws, r1, c1, r2, c2) {
     var render = _rvRender();
     var scene = render.scene, vp = scene.getViewport("viewMain"), sc = scene.getAncestorScale();
@@ -795,6 +796,14 @@ function lockForReview() {
     catch (e) { console.warn("review lock commit:", e); }
     _rv.lockP = commit.catch(function () {}).then(function () { window.__PLAYBACK__ = true; return true; });
     return _rv.lockP;
+}
+
+/** Commit an open cell edit and wait for the formula result, with no lock or banner (final test Prev/Next/Submit). */
+function commitEdit() {
+    try { var wb = univerAPI.getActiveWorkbook();
+          if (wb.isCellEditing && wb.isCellEditing()) return wb.endEditingAsync(true).then(_rvCalc).catch(function () {}); }
+    catch (e) { console.warn("commitEdit:", e); }
+    return Promise.resolve();
 }
 
 function _rvUnlock() {

@@ -1,6 +1,7 @@
 import json
 import httpx
 import streamlit as st
+import config
 from config import backend_endpoint, use_mock_data, use_search
 
 API_NAMES = {
@@ -28,6 +29,11 @@ API_NAMES = {
 }
 
 
+def participant_headers() -> dict[str, str]:
+    """Header that tells the backend whose request this is (per-participant logs; ignored unless the backend opts in)."""
+    return {"X-Participant-Id": str(config.participant_id)}
+
+
 def parse_llm_settings(llm_type=None):
     resolved = llm_type or st.session_state.get("llm_type")
     if not resolved or resolved == "None":
@@ -45,7 +51,7 @@ def make_post_request(api_name, data, mock_data_path=None, timeout=600):
 
     backend_url = f"{backend_endpoint}{api_name}"
     try:
-        response = httpx.post(backend_url, json=data, timeout=timeout)
+        response = httpx.post(backend_url, json=data, timeout=timeout, headers=participant_headers())
         
         if response.status_code == 200:
             return response.json()
@@ -66,7 +72,7 @@ def configure_provider(backend_url, provider, api_key, base_url=None):
         data["base_url"] = base_url
     url = f"{backend_url}configure-provider"
     try:
-        response = httpx.post(url, json=data, timeout=30)
+        response = httpx.post(url, json=data, timeout=30, headers=participant_headers())
         return response.status_code == 200
     except Exception:
         return False
@@ -76,7 +82,7 @@ def get_configured_providers(backend_url):
     """Fetch list of provider names that have keys configured on the backend."""
     url = f"{backend_url}configured-providers"
     try:
-        response = httpx.get(url, timeout=30)
+        response = httpx.get(url, timeout=30, headers=participant_headers())
         if response.status_code == 200:
             return response.json().get("providers", [])
         return []
@@ -87,7 +93,7 @@ def get_configured_providers(backend_url):
 def get_available_models(backend_endpoint):
     backend_url = f"{backend_endpoint}list-llm-models"
     try:
-        response = httpx.get(backend_url, timeout=30)
+        response = httpx.get(backend_url, timeout=30, headers=participant_headers())
         if response.status_code == 200:
             return response.json().get("models", [])
         else:
@@ -357,7 +363,7 @@ def request_review_script(exercise_plan: dict, attempt: list, sheet_preview: dic
     data = {"exercise_plan": exercise_plan, "attempt": attempt, "sheet_preview": sheet_preview,
             "exercise_id": exercise_id, "model_provider": model_provider, "model_name": model_name}
     try:
-        response = httpx.post(f"{backend_endpoint}{API_NAMES['review_script']}", json=data, timeout=timeout)
+        response = httpx.post(f"{backend_endpoint}{API_NAMES['review_script']}", json=data, timeout=timeout, headers=participant_headers())
     except httpx.TimeoutException as e:
         print(f"[request_api] review-script timed out: {e!r}", flush=True)
         return None, "timeout"

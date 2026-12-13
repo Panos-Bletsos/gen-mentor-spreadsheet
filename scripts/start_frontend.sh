@@ -15,9 +15,9 @@ if [[ -f .venv/bin/activate ]]; then
 fi
 
 PORT="${1:-${FRONTEND_PORT:-}}"
-LOG_FILE="${ROOT_DIR}/logs/frontend.log"
+LOG_FILE="${FRONTEND_LOG_FILE:-${ROOT_DIR}/logs/frontend.log}"
 
-mkdir -p "${ROOT_DIR}/logs"
+mkdir -p "$(dirname "$LOG_FILE")"
 
 echo "Starting frontend (Streamlit) ${PORT:+on port ${PORT}}..."
 echo "Logs will be written to: ${LOG_FILE}"

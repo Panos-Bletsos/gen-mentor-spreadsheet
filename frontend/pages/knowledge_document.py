@@ -9,12 +9,22 @@ import urllib.parse as urlparse
 from components.time_tracking import track_session_learning_start_time
 from utils.request_api import draft_knowledge_points, explore_knowledge_points, generate_document_quizzes, integrate_learning_document, update_learner_profile
 from utils.format import document_stats, md_text, prepare_markdown_document
-from utils.state import get_current_session_uid, mark_lesson_done, save_persistent_state
+from utils.state import get_current_session_uid, initialize_session_state, mark_lesson_done, save_persistent_state
 from utils.event_log import collect_quiz_answers, log_event
 from components.chatbot import render_chatbot
 from components.quiz_form import render_short_answers_and_submit
 from config import use_mock_data, use_search
 from assets.js.doc_reading import doc_reading_auto_scroll_js
+from utils import final_test
+
+# Right after a server (re)start, a browser already on this URL runs this page without main.py
+# (Streamlit falls back to the pages/ folder). Load the saved state first, or the saves below overwrite it.
+initialize_session_state()
+
+# Lock guard: once the final test is confirmed, lessons are closed for good.
+if final_test.is_locked(st.session_state.get("final_test")):
+    st.switch_page("pages/final_test.py")
+    st.stop()
 
 
 st.markdown('<style>' + open('./assets/css/main.css').read() + '</style>', unsafe_allow_html=True)
@@ -61,8 +71,8 @@ def render_learning_content():
             complete_button_status = True if goal["learning_path"][st.session_state["selected_session_id"]]["if_learned"] else False
             n_before = (len(quiz_data['single_choice_questions']) + len(quiz_data['multiple_choice_questions'])
                         + len(quiz_data['true_false_questions']))
-            # Text lesson done = "Submit quiz" clicked (G-18). Short answers share a form with the
-            # button so a typed answer is sent with the first click (plan 13).
+            # Text lesson done = "Submit quiz" clicked. Short answers share a form with the
+            # button so a typed answer is sent with the first click.
             submitted = render_short_answers_and_submit(
                 quiz_data, n_before,
                 disabled=complete_button_status or st.session_state["if_updating_learner_profile"])
@@ -109,7 +119,7 @@ def render_session_details(goal):
 
     with col4:
         if st.session_state.get("if_updating_learner_profile"):
-            # No learner-profile update during the study (plan 4); the stub profile stays the same.
+            # No learner-profile update during the study; the stub profile stays the same.
             st.session_state["if_updating_learner_profile"] = False
             goal["learning_path"][selected_sid]["if_learned"] = True
             if get_current_session_uid() in st.session_state["session_learning_times"]:
@@ -135,7 +145,7 @@ def render_content_preparation(goal):
         st.warning("Using mock data for knowledge document.")
         file_path = "./assets/data_example/knowledge_document.json"
         learning_content = load_knowledge_point_content(file_path)
-        log_event("document_ready", **document_stats((learning_content or {}).get("document")))  # plan 07/13
+        log_event("document_ready", **document_stats((learning_content or {}).get("document")))  # text length, start of text lesson time
         st.session_state["document_caches"][session_uid] = learning_content
         try:
             save_persistent_state()
@@ -143,7 +153,7 @@ def render_content_preparation(goal):
             pass
         return learning_content
 
-    # Stage results survive a Streamlit rerun mid-pipeline (B-P904-2), so a rerun or a
+    # Stage results survive a Streamlit rerun mid-pipeline, so a rerun or a
     # retry after an error resumes at the stage that has not finished yet.
     stages = st.session_state.setdefault("_doc_stages", {}).setdefault(session_uid, {})
     if stages.get("kp") is None:
@@ -213,9 +223,9 @@ def render_content_preparation(goal):
         return
     learning_content["quizzes"] = quizzes
     st.success("Stage 4/4 🎯 Document quizzes generated successfully.")
-    # Plan 07 (Q-C): Text lesson time starts when the reading text is ready. Once per lesson:
+    # Text lesson time starts when the reading text is ready. Once per lesson:
     # after this line the page always takes the cached branch.
-    log_event("document_ready", **document_stats(learning_document))  # plan 13: text length
+    log_event("document_ready", **document_stats(learning_document))  # text length
     st.session_state["document_caches"][session_uid] = learning_content
     st.session_state["_doc_stages"].pop(session_uid, None)
     try:

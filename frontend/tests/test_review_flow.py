@@ -1,4 +1,4 @@
-"""AppTest: Show answer / Finish start the tutor's review on the sheet (Task 7).
+"""AppTest: Show answer / Finish start the tutor's review on the sheet.
 
 The player (univer.js) is faked through streamlit_js_eval: snapshot keys return the live sheet plus the
 queued review events, review_wait_ keys return "ended" once live["ended"] is set.
@@ -19,6 +19,7 @@ import config  # noqa: E402
 import streamlit_js_eval as sje  # noqa: E402
 import utils.event_log as event_log  # noqa: E402
 import utils.request_api as request_api  # noqa: E402
+import utils.review_page as review_page  # noqa: E402
 import utils.state as state  # noqa: E402
 from tests.test_exercise_check import LESSON, PLAN, RIGHT, SHEET, WRONG  # noqa: E402
 
@@ -181,7 +182,7 @@ def test_show_answer_starts_review_with_fallback(sandbox, monkeypatch):
     assert any(c.value == "Buttons are paused while the tutor explains." for c in at.caption)
     assert any(k.startswith("review_start_ex-new_1_0") for k in live["keys"])
     assert any(k.startswith("review_wait_ex-new_1_0") for k in live["keys"])
-    # Panel redesign: step pills, arrows and fold buttons are paused with the rest.
+    # The step pills, arrows and fold buttons are paused with the rest.
     for key in ("pill_0", "pill_1", "step_next", "fold_step_btn", "fold_scenario_btn"):
         assert next(b for b in at.button if b.key == key).disabled, key
 
@@ -419,7 +420,7 @@ def test_iframe_html_never_changes_during_review(sandbox, monkeypatch):
     assert htmls and len(set(htmls)) == 1
 
 
-# --- Task 8: after the review ---
+# --- After the review ---
 
 def _done(monkeypatch, live):
     at = _playing(monkeypatch, live)
@@ -456,7 +457,18 @@ def test_chat_before_review_keeps_guard(sandbox, monkeypatch):
     assert ctx["forbidden_formula"] and "review_done" not in ctx
 
 
+def test_after_review_buttons_hidden_for_study(sandbox, monkeypatch):
+    """Study default: no "Try a new exercise" / "Replay review" after the review; "← Lessons" stays."""
+    _stub_request(monkeypatch)
+    at = _done(monkeypatch, {"cd": RIGHT})
+    assert at.session_state["review"]["state"] == "done"
+    assert _btn(at, "Try a new exercise") is None and _btn(at, "Replay review") is None
+    assert not _btn(at, "← Lessons").disabled
+    assert any(c.value == "Exercise finished. Use ← Lessons to go on." for c in at.caption)
+
+
 def test_after_review_buttons_only_when_done(sandbox, monkeypatch):
+    monkeypatch.setattr(review_page, "SHOW_AFTER_REVIEW_BUTTONS", True)
     _stub_request(monkeypatch)
     live = {"cd": WRONG}
     at = _start(monkeypatch, live)
@@ -470,6 +482,7 @@ def test_after_review_buttons_only_when_done(sandbox, monkeypatch):
 
 
 def test_try_new_exercise_numbers_tries(sandbox, monkeypatch):
+    monkeypatch.setattr(review_page, "SHOW_AFTER_REVIEW_BUTTONS", True)
     _, events = sandbox
     _stub_request(monkeypatch)
     new = dict(json.loads(json.dumps(PLAN)), exercise_id="ex-2", tutor_message="hi",
@@ -501,6 +514,7 @@ def test_try_new_exercise_numbers_tries(sandbox, monkeypatch):
 
 
 def test_replay_review_mounts_new_keys(sandbox, monkeypatch):
+    monkeypatch.setattr(review_page, "SHOW_AFTER_REVIEW_BUTTONS", True)
     _, events = sandbox
     _stub_request(monkeypatch)
     live = {"cd": RIGHT}
@@ -548,7 +562,7 @@ def test_open_new_lesson_after_review_mounts_no_old_player_calls(sandbox, monkey
     assert state.EXERCISE_RESET["_review_mounts"] == []
 
 
-# --- Task 9: leave prompt on "← Lessons" ---
+# --- Leave prompt on "← Lessons" ---
 
 def _back(at, n=4):
     """Click "← Lessons". switch_page cannot resolve under AppTest: that is the only error allowed."""

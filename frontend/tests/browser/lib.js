@@ -1,8 +1,24 @@
-// Shared Playwright helpers for the browser checks (review spike, player, e2e).
+// Shared Playwright helpers for the browser checks (review player, e2e).
 // Needs a running frontend: PARTICIPANT_ID=2 bash ./scripts/start_frontend.sh <port>; set BASE_URL if not 8621.
 const fs = require("fs");
 const path = require("path");
-const PW = require(process.env.HOME + "/.npm/_npx/9833c18b2d85bc59/node_modules/playwright");
+/**
+ * Playwright: a normal install, else PLAYWRIGHT_DIR, else the first npx cache copy (e.g. from @playwright/mcp).
+ * If none is found: `npm i -D playwright` somewhere and set PLAYWRIGHT_DIR to its node_modules/playwright.
+ */
+function loadPlaywright() {
+  try { return require("playwright"); } catch (e) {}
+  if (process.env.PLAYWRIGHT_DIR) return require(path.resolve(process.env.PLAYWRIGHT_DIR));
+  const npx = path.join(process.env.HOME || "", ".npm", "_npx");
+  let dirs = [];
+  try { dirs = fs.readdirSync(npx).sort(); } catch (e) {}
+  for (const d of dirs) {
+    const p = path.join(npx, d, "node_modules", "playwright");
+    if (fs.existsSync(path.join(p, "package.json"))) return require(p);
+  }
+  throw new Error("Playwright not found: install it (npm i -D playwright) or set PLAYWRIGHT_DIR");
+}
+const PW = loadPlaywright();
 
 const BASE = process.env.BASE_URL || "http://localhost:8621/";
 const SEEDS = path.join(__dirname, "seeds");
@@ -63,7 +79,7 @@ async function cell(frame, a1, sheet) {
   }, [a1, sheet || null]);
 }
 
-/** Pixel centre of a cell in page coordinates (needs window.rangeScreenRect in the frame, see spike). */
+/** Pixel centre of a cell in page coordinates (needs window.rangeScreenRect in the frame, defined in univer.js). */
 async function cellCentre(page, frame, a1) {
   const box = await (await frame.frameElement()).boundingBox();
   const r = await frame.evaluate((a1) => {
@@ -88,4 +104,4 @@ async function launch() {
   return PW.chromium.launch({ headless: true, channel: "chrome" });
 }
 
-module.exports = { BASE, UD, sleep, seed, events, univerFrame, openLesson, cell, cellCentre, typeCell, launch };
+module.exports = { PW, BASE, UD, sleep, seed, events, univerFrame, openLesson, cell, cellCentre, typeCell, launch };

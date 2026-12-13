@@ -1,0 +1,1146 @@
+{
+  "items": [
+    {
+      "id": "l2_count_emails",
+      "lesson": "L2",
+      "order": 1,
+      "source": "Adapted from Lambert (2020), MOS Study Guide for Microsoft Excel Exam MO-200, objective 4.2, COUNT/COUNTA/COUNTBLANK pp. 116-118, practice task p. 120 (count the non-empty cells in a range).",
+      "title": "Members with an email",
+      "story": "A running club keeps a list of the members who signed up for the spring race. Some members gave an email address and some did not.",
+      "task": "In cell G2, write a formula that counts how many members gave an email address. The emails are in column B, rows 2 to 36.",
+      "answer_sheet": "Members",
+      "answer_cells": [
+        "G2"
+      ],
+      "formula": "=COUNTA(B2:B36)",
+      "sheets": [
+        {
+          "name": "Members",
+          "columns": [
+            "Member",
+            "Email",
+            "Age",
+            "Shirt size"
+          ],
+          "rows": [
+            [
+              "Ana",
+              "ana.go4@example.com",
+              48,
+              "M"
+            ],
+            [
+              "Ben",
+              "",
+              40,
+              "M"
+            ],
+            [
+              "Chloe",
+              "chloe.mail81@example.com",
+              30,
+              "S"
+            ],
+            [
+              "Dimitris",
+              "dimitris.run31@example.com",
+              51,
+              "M"
+            ],
+            [
+              "Eva",
+              "eva.fit11@example.com",
+              52,
+              "XL"
+            ],
+            [
+              "Felix",
+              "",
+              28,
+              "L"
+            ],
+            [
+              "Giorgos",
+              "",
+              39,
+              "M"
+            ],
+            [
+              "Hana",
+              "hana.go60@example.com",
+              41,
+              "M"
+            ],
+            [
+              "Ivan",
+              "ivan.run79@example.com",
+              45,
+              "S"
+            ],
+            [
+              "Julia",
+              "julia.go72@example.com",
+              37,
+              "L"
+            ],
+            [
+              "Kostas",
+              "",
+              56,
+              "L"
+            ],
+            [
+              "Lena",
+              "lena.mail42@example.com",
+              23,
+              "M"
+            ],
+            [
+              "Marco",
+              "marco.run5@example.com",
+              44,
+              "S"
+            ],
+            [
+              "Nina",
+              "",
+              46,
+              "XL"
+            ],
+            [
+              "Omar",
+              "omar.go95@example.com",
+              52,
+              "S"
+            ],
+            [
+              "Petra",
+              "petra.fit15@example.com",
+              25,
+              "L"
+            ],
+            [
+              "Quinn",
+              "quinn.go79@example.com",
+              40,
+              "S"
+            ],
+            [
+              "Rosa",
+              "",
+              19,
+              "L"
+            ],
+            [
+              "Sam",
+              "sam.fit40@example.com",
+              61,
+              "L"
+            ],
+            [
+              "Tina",
+              "tina.fit75@example.com",
+              59,
+              "M"
+            ],
+            [
+              "Uma",
+              "",
+              38,
+              "M"
+            ],
+            [
+              "Victor",
+              "victor.fit43@example.com",
+              51,
+              "L"
+            ],
+            [
+              "Wen",
+              "wen.run65@example.com",
+              47,
+              "L"
+            ],
+            [
+              "Xenia",
+              "xenia.go70@example.com",
+              54,
+              "S"
+            ],
+            [
+              "Yusuf",
+              "",
+              60,
+              "XL"
+            ],
+            [
+              "Zoe",
+              "zoe.run8@example.com",
+              44,
+              "XL"
+            ],
+            [
+              "Alex",
+              "alex.fit19@example.com",
+              31,
+              "M"
+            ],
+            [
+              "Maria",
+              "",
+              53,
+              "L"
+            ],
+            [
+              "Nikos",
+              "nikos.mail4@example.com",
+              45,
+              "S"
+            ],
+            [
+              "Sofia",
+              "sofia.go25@example.com",
+              43,
+              "S"
+            ],
+            [
+              "Leo",
+              "leo.run72@example.com",
+              22,
+              "M"
+            ],
+            [
+              "Iris",
+              "",
+              56,
+              "M"
+            ],
+            [
+              "Daniel",
+              "daniel.run33@example.com",
+              26,
+              "XL"
+            ],
+            [
+              "Elena",
+              "",
+              46,
+              "L"
+            ],
+            [
+              "Pavlos",
+              "pavlos.mail13@example.com",
+              28,
+              "XL"
+            ]
+          ],
+          "cells": {
+            "F2": "Members with an email:"
+          }
+        }
+      ],
+      "probes": [
+        {
+          "input": "",
+          "want": "empty",
+          "why": "not attempted"
+        },
+        {
+          "input": "24",
+          "want": "no_formula",
+          "why": "counted by hand and typed the number"
+        },
+        {
+          "input": "=24",
+          "want": "no_formula",
+          "why": "typed the number as a formula"
+        },
+        {
+          "input": "=COUNT(B2:B36)",
+          "want": "wrong_value",
+          "why": "COUNT counts only numbers, so it gives 0"
+        },
+        {
+          "input": "=COUNTBLANK(B2:B36)",
+          "want": "wrong_value",
+          "why": "counts the members with no email"
+        },
+        {
+          "input": "=COUNTA(B1:B36)",
+          "want": "wrong_value",
+          "why": "includes the header cell"
+        },
+        {
+          "input": "=COUNTA(B2:B30)",
+          "want": "wrong_value",
+          "why": "stops before the end of the list"
+        },
+        {
+          "input": "=COUNTA(A2:A36)",
+          "want": "wrong_value",
+          "why": "counts all members, not emails"
+        },
+        {
+          "input": "=COUNTA(B:B)",
+          "want": "wrong_value",
+          "why": "whole column includes the header"
+        },
+        {
+          "input": "=COUNTA($B$2:$B$36)",
+          "want": "correct",
+          "why": "absolute refs are fine"
+        },
+        {
+          "input": "=COUNTA(B2:B40)",
+          "want": "correct",
+          "why": "a few empty rows past the end change nothing"
+        }
+      ]
+    },
+    {
+      "id": "l5_reorder",
+      "lesson": "L5",
+      "order": 2,
+      "source": "Adapted from Lambert (2020), MOS Study Guide for Microsoft Excel Exam MO-200, objective 4.2, IF pp. 118-119, practice task p. 120 (IF that shows a text when a comparison is true).",
+      "title": "Time to reorder?",
+      "story": "A cafe keeps a stock list. When an item has 10 units or fewer left, the owner orders more.",
+      "task": "In cell D2, write a formula for the first item (row 2). It should show Reorder if the units in stock in C2 are 10 or fewer, and OK if not.",
+      "answer_sheet": "Stock",
+      "answer_cells": [
+        "D2"
+      ],
+      "formula": "=IF(C2<=10,\"Reorder\",\"OK\")",
+      "sheets": [
+        {
+          "name": "Stock",
+          "columns": [
+            "Item",
+            "Supplier",
+            "Units in stock",
+            "Status"
+          ],
+          "rows": [
+            [
+              "Coffee beans (kg)",
+              "CupCo",
+              10
+            ],
+            [
+              "Oat milk (L)",
+              "City Supply",
+              42
+            ],
+            [
+              "Whole milk (L)",
+              "Green Farm",
+              74
+            ],
+            [
+              "Sugar (kg)",
+              "Delta Foods",
+              55
+            ],
+            [
+              "Paper cups",
+              "CupCo",
+              41
+            ],
+            [
+              "Lids",
+              "Delta Foods",
+              74
+            ],
+            [
+              "Napkins",
+              "Delta Foods",
+              7
+            ],
+            [
+              "Tea bags",
+              "Delta Foods",
+              41
+            ],
+            [
+              "Cocoa (kg)",
+              "Green Farm",
+              56
+            ],
+            [
+              "Vanilla syrup",
+              "Green Farm",
+              21
+            ],
+            [
+              "Caramel syrup",
+              "Green Farm",
+              19
+            ],
+            [
+              "Croissants",
+              "Baker Bros",
+              18
+            ],
+            [
+              "Muffins",
+              "City Supply",
+              7
+            ],
+            [
+              "Bagels",
+              "Delta Foods",
+              67
+            ],
+            [
+              "Cream cheese",
+              "Green Farm",
+              0
+            ],
+            [
+              "Butter (kg)",
+              "CupCo",
+              70
+            ],
+            [
+              "Honey (jar)",
+              "City Supply",
+              1
+            ],
+            [
+              "Cinnamon (jar)",
+              "Baker Bros",
+              8
+            ],
+            [
+              "Stir sticks",
+              "Green Farm",
+              19
+            ],
+            [
+              "Straws",
+              "Baker Bros",
+              8
+            ],
+            [
+              "Takeaway bags",
+              "Green Farm",
+              5
+            ],
+            [
+              "Lemons",
+              "Green Farm",
+              2
+            ],
+            [
+              "Oranges",
+              "Green Farm",
+              3
+            ],
+            [
+              "Mint (bunch)",
+              "Baker Bros",
+              29
+            ],
+            [
+              "Ice (bag)",
+              "City Supply",
+              8
+            ],
+            [
+              "Water bottles",
+              "Delta Foods",
+              4
+            ],
+            [
+              "Juice bottles",
+              "Baker Bros",
+              45
+            ],
+            [
+              "Cookies",
+              "Baker Bros",
+              58
+            ],
+            [
+              "Brownies",
+              "Green Farm",
+              3
+            ],
+            [
+              "Sandwich bread",
+              "City Supply",
+              68
+            ],
+            [
+              "Ham (pack)",
+              "Delta Foods",
+              30
+            ],
+            [
+              "Cheese slices",
+              "Delta Foods",
+              22
+            ],
+            [
+              "Tomatoes (kg)",
+              "CupCo",
+              74
+            ],
+            [
+              "Lettuce",
+              "Delta Foods",
+              37
+            ],
+            [
+              "Almond milk (L)",
+              "Baker Bros",
+              2
+            ]
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "input": "",
+          "want": "empty",
+          "why": "not attempted"
+        },
+        {
+          "input": "Reorder",
+          "want": "no_formula",
+          "why": "typed the answer"
+        },
+        {
+          "input": "=\"Reorder\"",
+          "want": "no_formula",
+          "why": "typed the answer as a formula"
+        },
+        {
+          "input": "=IF(C2<10,\"Reorder\",\"OK\")",
+          "want": "wrong_value",
+          "why": "< instead of <=; C2 is exactly 10"
+        },
+        {
+          "input": "=IF(C2<=10,\"OK\",\"Reorder\")",
+          "want": "wrong_value",
+          "why": "the two texts swapped"
+        },
+        {
+          "input": "=IF(C3<=10,\"Reorder\",\"OK\")",
+          "want": "wrong_value",
+          "why": "wrong row"
+        },
+        {
+          "input": "=IF(C2>10,\"OK\",\"Reorder\")",
+          "want": "correct",
+          "why": "the same test written the other way round"
+        },
+        {
+          "input": "=IF(10>=C2,\"Reorder\",\"OK\")",
+          "want": "correct",
+          "why": "operands swapped"
+        },
+        {
+          "input": "=IF(C2<=10,\"reorder\",\"ok\")",
+          "want": "correct",
+          "why": "text is compared without case"
+        }
+      ]
+    },
+    {
+      "id": "l8_part_price",
+      "lesson": "L8",
+      "order": 3,
+      "source": "Adapted from McFedries (2020), MOS Study Guide for Microsoft Excel Expert Exam MO-201, objective 3.2, VLOOKUP pp. 91-93, practice task p. 97 (look up a part number in a parts table). Changed to exact-match VLOOKUP returning one fixed column (L8 scope).",
+      "title": "Price of a part",
+      "story": "A phone and laptop repair shop keeps a list of its spare parts. A customer asks for the price of one part.",
+      "task": "Cell G1 holds a part number. In cell G2, write a formula that finds this part number in the parts table (A2:D36) and shows its unit price. Use an exact match.",
+      "answer_sheet": "Parts",
+      "answer_cells": [
+        "G2"
+      ],
+      "formula": "=VLOOKUP(G1,A2:D36,3,FALSE)",
+      "sheets": [
+        {
+          "name": "Parts",
+          "columns": [
+            "Part number",
+            "Description",
+            "Unit price",
+            "In stock"
+          ],
+          "rows": [
+            [
+              "P-8664",
+              "Phone screen",
+              146.96,
+              19
+            ],
+            [
+              "P-1852",
+              "Laptop battery",
+              35.07,
+              5
+            ],
+            [
+              "P-6693",
+              "USB-C port",
+              153.82,
+              11
+            ],
+            [
+              "P-9484",
+              "Charging cable",
+              161.54,
+              17
+            ],
+            [
+              "P-3676",
+              "Keyboard",
+              168.64,
+              34
+            ],
+            [
+              "P-7105",
+              "Touchpad",
+              82.2,
+              37
+            ],
+            [
+              "P-9552",
+              "Hinge set",
+              124.48,
+              21
+            ],
+            [
+              "P-6721",
+              "Cooling fan",
+              123.85,
+              30
+            ],
+            [
+              "P-3459",
+              "Speaker",
+              156.78,
+              12
+            ],
+            [
+              "P-3407",
+              "Microphone",
+              133.73,
+              33
+            ],
+            [
+              "P-6823",
+              "Camera module",
+              120.05,
+              7
+            ],
+            [
+              "P-9779",
+              "SIM tray",
+              110.54,
+              37
+            ],
+            [
+              "P-1678",
+              "Power button",
+              89.91,
+              6
+            ],
+            [
+              "P-8805",
+              "Volume button",
+              42.55,
+              25
+            ],
+            [
+              "P-5124",
+              "Back cover",
+              131.19,
+              36
+            ],
+            [
+              "P-2212",
+              "Screen glue",
+              126.9,
+              13
+            ],
+            [
+              "P-1526",
+              "Screw kit",
+              123.11,
+              28
+            ],
+            [
+              "P-9463",
+              "Hard drive",
+              24.73,
+              29
+            ],
+            [
+              "P-3053",
+              "SSD 256 GB",
+              114.0,
+              36
+            ],
+            [
+              "P-2467",
+              "SSD 512 GB",
+              147.35,
+              1
+            ],
+            [
+              "P-9027",
+              "RAM 8 GB",
+              153.53,
+              35
+            ],
+            [
+              "P-9673",
+              "RAM 16 GB",
+              41.88,
+              15
+            ],
+            [
+              "P-1817",
+              "Wi-Fi card",
+              35.3,
+              6
+            ],
+            [
+              "P-5075",
+              "Charger 65 W",
+              87.17,
+              10
+            ],
+            [
+              "P-3603",
+              "Charger 20 W",
+              8.95,
+              2
+            ],
+            [
+              "P-7858",
+              "Headphone jack",
+              102.19,
+              33
+            ],
+            [
+              "P-3615",
+              "Vibration motor",
+              98.55,
+              16
+            ],
+            [
+              "P-2819",
+              "Face sensor",
+              58.71,
+              35
+            ],
+            [
+              "P-7708",
+              "Fingerprint sensor",
+              82.81,
+              21
+            ],
+            [
+              "P-3281",
+              "Logic board clip",
+              112.33,
+              26
+            ],
+            [
+              "P-5937",
+              "Thermal paste",
+              50.58,
+              28
+            ],
+            [
+              "P-3667",
+              "Display cable",
+              24.98,
+              2
+            ],
+            [
+              "P-8185",
+              "Antenna",
+              130.41,
+              31
+            ],
+            [
+              "P-2855",
+              "Earpiece",
+              123.88,
+              14
+            ],
+            [
+              "P-1434",
+              "Stylus tip",
+              153.39,
+              31
+            ]
+          ],
+          "cells": {
+            "F1": "Part number:",
+            "G1": "P-3667",
+            "F2": "Unit price:"
+          }
+        }
+      ],
+      "probes": [
+        {
+          "input": "",
+          "want": "empty",
+          "why": "not attempted"
+        },
+        {
+          "input": "24.98",
+          "want": "no_formula",
+          "why": "found the price by eye and typed it"
+        },
+        {
+          "input": "=C33",
+          "want": "wrong_range",
+          "why": "points straight at the price cell; does not use the table"
+        },
+        {
+          "input": "=VLOOKUP(G1,A2:D36,3,TRUE)",
+          "want": "wrong_value",
+          "why": "approximate match on an unsorted list"
+        },
+        {
+          "input": "=VLOOKUP(G1,A2:D36,3)",
+          "want": "wrong_value",
+          "why": "match type left out, so Excel uses approximate match"
+        },
+        {
+          "input": "=VLOOKUP(G1,A2:D36,2,FALSE)",
+          "want": "wrong_value",
+          "why": "wrong column (description)"
+        },
+        {
+          "input": "=VLOOKUP(G1,A2:D36,4,FALSE)",
+          "want": "wrong_value",
+          "why": "wrong column (in stock)"
+        },
+        {
+          "input": "=VLOOKUP(G1,A2:D30,3,FALSE)",
+          "want": "wrong_value",
+          "why": "table too short, gives #N/A"
+        },
+        {
+          "input": "=VLOOKUP(G1,A2:D34,3,FALSE)",
+          "want": "wrong_range",
+          "why": "table misses the last rows (value happens to be right)"
+        },
+        {
+          "input": "=INDEX(C2:C36,MATCH(G1,A2:A36,0))",
+          "want": "wrong_function",
+          "why": "INDEX/MATCH is L10, not VLOOKUP"
+        },
+        {
+          "input": "=VLOOKUP(G1,$A$2:$D$36,3,0)",
+          "want": "correct",
+          "why": "0 works as FALSE"
+        },
+        {
+          "input": "=VLOOKUP(G1,A2:C36,3,FALSE)",
+          "want": "correct",
+          "why": "a table that ends at the price column is fine"
+        },
+        {
+          "input": "=VLOOKUP(\"P-3667\",A2:D36,3,FALSE)",
+          "want": "correct",
+          "why": "part number typed in instead of G1"
+        }
+      ]
+    },
+    {
+      "id": "l9_open_jobs",
+      "lesson": "L9",
+      "order": 4,
+      "source": "Adapted from McFedries (2020), MOS Study Guide for Microsoft Excel Expert Exam MO-201, objective 3.1, SUMIFS/COUNTIFS pp. 83-85, practice task p. 90 (COUNTIFS with two text conditions).",
+      "title": "Open repair jobs",
+      "story": "A city bike-sharing service logs every repair job. Each job has a station and a status: Open (not done yet) or Fixed.",
+      "task": "In cell G2, write a formula that counts the jobs at the Harbour station that are still Open. The jobs are in rows 2 to 36.",
+      "answer_sheet": "Repairs",
+      "answer_cells": [
+        "G2"
+      ],
+      "formula": "=COUNTIFS(B2:B36,\"Harbour\",D2:D36,\"Open\")",
+      "sheets": [
+        {
+          "name": "Repairs",
+          "columns": [
+            "Job",
+            "Station",
+            "Problem",
+            "Status"
+          ],
+          "rows": [
+            [
+              "J-301",
+              "Harbour",
+              "Chain",
+              "Open"
+            ],
+            [
+              "J-302",
+              "University",
+              "Seat",
+              "Open"
+            ],
+            [
+              "J-303",
+              "University",
+              "Flat tyre",
+              "Fixed"
+            ],
+            [
+              "J-304",
+              "Harbour",
+              "Chain",
+              "Open"
+            ],
+            [
+              "J-305",
+              "Park Gate",
+              "Flat tyre",
+              "Fixed"
+            ],
+            [
+              "J-306",
+              "University",
+              "Brakes",
+              "Fixed"
+            ],
+            [
+              "J-307",
+              "Station Square",
+              "Flat tyre",
+              "Fixed"
+            ],
+            [
+              "J-308",
+              "Harbour",
+              "Gears",
+              "Open"
+            ],
+            [
+              "J-309",
+              "Old Town",
+              "Flat tyre",
+              "Open"
+            ],
+            [
+              "J-310",
+              "Harbour",
+              "Seat",
+              "Open"
+            ],
+            [
+              "J-311",
+              "Harbour",
+              "Gears",
+              "Open"
+            ],
+            [
+              "J-312",
+              "Old Town",
+              "Chain",
+              "Open"
+            ],
+            [
+              "J-313",
+              "Station Square",
+              "Gears",
+              "Fixed"
+            ],
+            [
+              "J-314",
+              "Station Square",
+              "Lock",
+              "Fixed"
+            ],
+            [
+              "J-315",
+              "Harbour",
+              "Flat tyre",
+              "Open"
+            ],
+            [
+              "J-316",
+              "Old Town",
+              "Gears",
+              "Open"
+            ],
+            [
+              "J-317",
+              "Harbour",
+              "Lock",
+              "Open"
+            ],
+            [
+              "J-318",
+              "Station Square",
+              "Chain",
+              "Fixed"
+            ],
+            [
+              "J-319",
+              "Harbour",
+              "Bell",
+              "Fixed"
+            ],
+            [
+              "J-320",
+              "University",
+              "Bell",
+              "Open"
+            ],
+            [
+              "J-321",
+              "Harbour",
+              "Brakes",
+              "Open"
+            ],
+            [
+              "J-322",
+              "Station Square",
+              "Gears",
+              "Fixed"
+            ],
+            [
+              "J-323",
+              "Harbour",
+              "Brakes",
+              "Fixed"
+            ],
+            [
+              "J-324",
+              "Station Square",
+              "Lights",
+              "Open"
+            ],
+            [
+              "J-325",
+              "Old Town",
+              "Brakes",
+              "Open"
+            ],
+            [
+              "J-326",
+              "Harbour",
+              "Flat tyre",
+              "Fixed"
+            ],
+            [
+              "J-327",
+              "Harbour",
+              "Chain",
+              "Fixed"
+            ],
+            [
+              "J-328",
+              "Old Town",
+              "Gears",
+              "Fixed"
+            ],
+            [
+              "J-329",
+              "Harbour",
+              "Chain",
+              "Fixed"
+            ],
+            [
+              "J-330",
+              "Old Town",
+              "Gears",
+              "Open"
+            ],
+            [
+              "J-331",
+              "Station Square",
+              "Chain",
+              "Fixed"
+            ],
+            [
+              "J-332",
+              "Harbour",
+              "Seat",
+              "Open"
+            ],
+            [
+              "J-333",
+              "Harbour",
+              "Chain",
+              "Fixed"
+            ],
+            [
+              "J-334",
+              "Old Town",
+              "Gears",
+              "Fixed"
+            ],
+            [
+              "J-335",
+              "Old Town",
+              "Brakes",
+              "Open"
+            ]
+          ],
+          "cells": {
+            "F2": "Open jobs at Harbour:"
+          }
+        }
+      ],
+      "probes": [
+        {
+          "input": "",
+          "want": "empty",
+          "why": "not attempted"
+        },
+        {
+          "input": "9",
+          "want": "no_formula",
+          "why": "counted by hand and typed the number"
+        },
+        {
+          "input": "=COUNTIF(B2:B36,\"Harbour\")",
+          "want": "wrong_value",
+          "why": "only one condition (station)"
+        },
+        {
+          "input": "=COUNTIFS(D2:D36,\"Open\")",
+          "want": "wrong_value",
+          "why": "only one condition (status)"
+        },
+        {
+          "input": "=COUNTIFS(B2:B36,\"Harbour\",D2:D36,\"Fixed\")",
+          "want": "wrong_value",
+          "why": "wrong status"
+        },
+        {
+          "input": "=COUNTIFS(B2:B36,\"Open\",D2:D36,\"Harbour\")",
+          "want": "wrong_value",
+          "why": "conditions on the wrong columns"
+        },
+        {
+          "input": "=COUNTIFS(B2:B30,\"Harbour\",D2:D30,\"Open\")",
+          "want": "wrong_value",
+          "why": "stops before the end of the list"
+        },
+        {
+          "input": "=COUNTIFS(D2:D36,\"Open\",B2:B36,\"Harbour\")",
+          "want": "correct",
+          "why": "conditions in the other order"
+        },
+        {
+          "input": "=COUNTIFS($B$2:$B$36,\"harbour\",$D$2:$D$36,\"open\")",
+          "want": "correct",
+          "why": "text conditions ignore case"
+        }
+      ]
+    }
+  ]
+}

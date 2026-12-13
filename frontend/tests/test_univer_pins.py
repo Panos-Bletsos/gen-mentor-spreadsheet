@@ -1,4 +1,4 @@
-"""Guard against unpinned CDN URLs in the Univer iframe (G-01).
+"""Guard against unpinned CDN URLs in the Univer iframe.
 
 An unpinned unpkg URL broke the sheet when @univerjs/presets 1.x dropped lib/umd.
 Every unpkg URL must name an exact X.Y.Z version, and all @univerjs packages must match.
@@ -37,7 +37,7 @@ def test_built_html_pins():
 
 
 def test_univer_restores_saved_sheet():
-    """Q-09: the iframe loads this browser's saved sheet first and saves after every change."""
+    """The iframe loads this browser's saved sheet first and saves after every change."""
     js = (FRONTEND / "assets" / "univer" / "univer.js").read_text(encoding="utf-8")
     assert "createWorkbook(_savedSheet() ||" in js
     assert js.index("var SHEET_STORE") < js.index("(function () {")
@@ -161,3 +161,23 @@ def test_review_bubble_and_click_next():
     assert '"beat_shown"' in js and '"next_clicked"' in js
     assert '"rv-ready"' in js and "rv-next-pulse" in get_univer_sheets_html()
     assert "commit: 1" in js[js.index("var _RV_SWITCHERS"):]
+
+
+def test_sheet_store_per_item():
+    """Final test: window.__SHEET_STORE__ gives each item its own saved-sheet slot; lessons keep gm_sheet."""
+    js = _js()
+    assert 'function _sheetStore() { return window.__SHEET_STORE__ || SHEET_STORE; }' in js
+    assert 'var SHEET_STORE = "gm_sheet";' in js
+    assert js.index("function _sheetStore") < js.index("(function () {")
+    assert "localStorage.getItem(_sheetStore())" in js and "localStorage.setItem(_sheetStore()," in js
+    assert "localStorage.getItem(SHEET_STORE)" not in js and "localStorage.setItem(SHEET_STORE" not in js
+
+
+def test_commit_edit_no_lock():
+    """Final test Prev/Next/Submit: commitEdit() saves a half-typed cell, with no review lock or banner."""
+    js = _js()
+    body = js[js.index("function commitEdit() {"):]
+    body = body[:body.index("\n}\n")]
+    assert "endEditingAsync(true).then(_rvCalc)" in body
+    for banned in ("_rvSetLock", "_rvBoard", "__PLAYBACK__", "_rv.locked"):
+        assert banned not in body, banned

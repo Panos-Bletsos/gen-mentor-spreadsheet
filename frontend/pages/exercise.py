@@ -16,8 +16,14 @@ from utils import review_page
 from utils.review_page import review_state
 from utils.format import md_text
 from utils.panel import hint_row, pill_state, shown_after_check, step_result
+from utils import final_test
 
 initialize_session_state()
+
+# Lock guard: once the final test is confirmed, lessons are closed for good.
+if final_test.is_locked(st.session_state.get("final_test")):
+    st.switch_page("pages/final_test.py")
+    st.stop()
 
 st.markdown(
     "<style>" + open("./assets/css/main.css").read() + "</style>",
@@ -235,7 +241,7 @@ def _capture_sheet_snapshot(nonce, lock=False):
 def _run_step_check(raw_snapshot, result, plan, trigger="auto"):
     """Mark every expected cell and move current_step_index to the first open step.
 
-    The single spot where a step goes from not solved to solved. Plan 12: each change in a
+    The single spot where a step goes from not solved to solved. Each change in a
     step's result is kept in check_history and logged as step_checked (solved steps skipped).
     A Doing lesson is marked done when its review starts (review_page.start_review).
     """
@@ -247,7 +253,7 @@ def _run_step_check(raw_snapshot, result, plan, trigger="auto"):
         history.append({**ch, "trigger": trigger})
         log_event("step_checked", **ch, trigger=trigger)
     # Sticky: once solved, a step stays solved, so a half-loaded snapshot cannot un-tick it
-    # and step_solved is logged at most once per step (B-P902b-2).
+    # and step_solved is logged at most once per step.
     solved = st.session_state.setdefault("solved_steps", [])
     for i, step in enumerate(steps):
         if i not in solved and step_correct(step, new):
@@ -428,7 +434,7 @@ def _execute_pending_action(pending, plan, result):
         "forbidden_formula": step_formula(step) if step else "",
     }
     if review_state() == "done":
-        # After the review the tutor may discuss the formulas (Task 3 rule); no guard, no current step.
+        # After the review the tutor may discuss the formulas; no guard, no current step.
         exercise_context.update(current_step=None, forbidden_formula="", review_done=True)
     learner_profile = st.session_state.get("learner_profile", "")
 
@@ -488,7 +494,7 @@ def render_toolbar():
     lesson = st.session_state.get("current_lesson") or {}
     with st.container(key="ex_topbar"):
         back_col, title_col = st.columns([1, 12], vertical_alignment="center")
-        # One exercise per lesson (D-07). Before the first review, leaving asks first (leave prompt).
+        # One exercise per lesson. Before the first review, leaving asks first (leave prompt).
         if back_col.button("← Lessons", key="back_to_lessons"):
             if review_state() in ("preparing", "playing"):
                 review_page.request_leave(st.session_state.get("_snapshot_nonce", 0))
@@ -533,7 +539,7 @@ def render_loading():
         if old_ex:
             log_event("exercise_regenerated", old_exercise=old_ex, new_exercise=result.get("exercise_id"))
             st.session_state["exercise_regenerated_from"] = None
-        # Step map, once per generated exercise (RQ2 context, RQ3 steps started).
+        # Step map, once per exercise: each step's cells, so the log shows which steps were started.
         steps = step_map(result)
         log_event("exercise_ready", n_steps=len(steps), steps=steps,
                   quality_passed=(result.get("quality_summary") or {}).get("quality_passed"))
@@ -596,7 +602,7 @@ def render_exercising():
             workbook_json = json.dumps(workbook)
             univer_html = get_univer_sheets_html(height="100%", workbook_data=workbook_json)
             # Stamp each cell edit with its lesson and exercise, so edits drained later keep them.
-            # Ids go in before univer.js runs: the saved sheet is looked up at load (Q-09).
+            # Ids go in before univer.js runs: the saved sheet is looked up at load.
             # The key is the exercise id: the Python copy of the sheet never changes within an exercise.
             lesson_id = (st.session_state.get("current_lesson") or {}).get("id")
             ex_id = st.session_state.get("exercise_id")
@@ -607,7 +613,7 @@ def render_exercising():
                 f"window.__EXERCISE_ID__ = {json.dumps(ex_id)};"
                 f"window.__SHEET_KEY__ = {json.dumps(sheet_key)};</script>", 1)
             components.html(univer_html, height=frame_h, scrolling=False)
-            # Visual hint (D-09): marks + caption drawn inside the live iframe, so a hint never reloads the sheet.
+            # Visual hint: marks + caption drawn inside the live iframe, so a hint never reloads the sheet.
             hl = st.session_state.get("active_highlights")
             hinted = st.session_state.get("hinted_steps") or []
             hint_steps = plan.get("steps", [])
@@ -688,8 +694,8 @@ def render_exercising():
                         review_page.start_review("finish", nonce)
                     ncol.markdown(f"{len([i for i in solved if i < len(steps)])} of {len(steps)} done")
 
-                # Plan 05: an exercise that failed the quality check can be replaced, until the lesson is done.
-                # `is False`: None (mock data, old stores) shows no button. Plan 12: also hidden once every
+                # An exercise that failed the quality check can be replaced, until the lesson is done.
+                # `is False`: None (mock data, old stores) shows no button. Also hidden once every
                 # step is done (a new exercise would throw that work away) and after Finish.
                 lesson_id = (st.session_state.get("current_lesson") or {}).get("id")
                 if (result.get("quality_summary") or {}).get("quality_passed") is False \
@@ -698,7 +704,7 @@ def render_exercising():
                     st.caption("If this exercise looks wrong, you can get a new one.")
                     if st.button("Get a new exercise", disabled=(pending is not None)):
                         old_ex = st.session_state.get("exercise_id")
-                        # Plan 07 (Q-C): logged at the click, before the reset (exercise = the old id), so the
+                        # Logged at the click, before the reset (exercise = the old id), so the
                         # wait for the new exercise can be left out of lesson time; also when generation then fails.
                         log_event("new_exercise_requested", old_exercise=old_ex, reason="quality")
                         st.session_state.update(copy.deepcopy(EXERCISE_RESET))

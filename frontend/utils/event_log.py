@@ -1,4 +1,4 @@
-"""Append-only study event log (G-15..G-18): one JSON object per line in user_data/events.jsonl.
+"""Append-only study event log: one JSON object per line in user_data/events.jsonl.
 
 No Streamlit import at module level, so the pure helpers can be tested on their own.
 """
@@ -12,7 +12,7 @@ from typing import Mapping
 import config
 from utils.curriculum import group_for
 
-LOG_PATH = Path(__file__).resolve().parents[1] / "user_data" / "events.jsonl"
+LOG_PATH = config.user_data_dir / "events.jsonl"
 
 
 def _iso(dt: datetime) -> str:

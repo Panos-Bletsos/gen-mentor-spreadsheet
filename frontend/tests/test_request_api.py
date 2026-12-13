@@ -1,4 +1,4 @@
-"""F2: a failed backend call shows a plain message, never the error text or local paths."""
+"""A failed backend call shows a plain message, never the error text or local paths."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -85,10 +85,54 @@ def test_request_review_script_timeout_and_error(monkeypatch):
     sent = {}
     script = {"slides": [{"step": 0, "kind": "answer", "actions": []}]}
 
-    def ok(url, json=None, timeout=None):
+    def ok(url, json=None, timeout=None, headers=None):
         sent.update(url=url, json=json, timeout=timeout)
         return SimpleNamespace(status_code=200, json=lambda: {"script": script})
 
     assert _review(monkeypatch, ok) == (script, None)
     assert sent["url"].endswith("review-script") and sent["timeout"] == 5
     assert sent["json"]["exercise_id"] == "ex1" and sent["json"]["attempt"] == []
+
+
+def test_post_sends_participant_header(monkeypatch):
+    seen = {}
+
+    def fake_post(url, json=None, timeout=None, headers=None):
+        seen["headers"] = headers
+        return SimpleNamespace(status_code=200, json=lambda: {"ok": 1})
+
+    monkeypatch.setattr(request_api.config, "participant_id", 921)
+    monkeypatch.setattr(request_api.httpx, "post", fake_post)
+    request_api.make_post_request("start-exercise", {})
+    assert seen["headers"] == {"X-Participant-Id": "921"}
+
+
+def test_review_script_sends_participant_header(monkeypatch):
+    seen = {}
+
+    def fake_post(url, json=None, timeout=None, headers=None):
+        seen["headers"] = headers
+        return SimpleNamespace(status_code=200, json=lambda: {"script": None})
+
+    monkeypatch.setattr(request_api.config, "participant_id", 921)
+    monkeypatch.setattr(request_api, "parse_llm_settings", lambda llm_type=None: (None, None))
+    monkeypatch.setattr(request_api.httpx, "post", fake_post)
+    request_api.request_review_script({"steps": []}, [], {}, "ex1", timeout=5)
+    assert seen["headers"] == {"X-Participant-Id": "921"}
+
+
+def test_every_httpx_call_passes_headers():
+    """AST check over frontend app code (not tests, not .venv): each httpx.post/get call has a headers= keyword."""
+    import ast
+    missing = []
+    for p in FRONTEND.rglob("*.py"):
+        rel = p.relative_to(FRONTEND)
+        if rel.parts[0] in (".venv", "tests"):
+            continue
+        for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "httpx"
+                    and node.func.attr in ("post", "get")
+                    and "headers" not in [k.arg for k in node.keywords]):
+                missing.append(f"{rel}:{node.lineno}")
+    assert missing == []
