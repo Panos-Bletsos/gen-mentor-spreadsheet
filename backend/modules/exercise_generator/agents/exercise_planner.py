@@ -99,7 +99,7 @@ def _col_index_to_letter(index: int) -> str:
 
 
 def _gate_inputs(needed, cells_upper: dict) -> dict:
-    """Inputs for a compiled formula: single cells as today, ranges ("F2:H9") as a 2D grid (B-P902b-4)."""
+    """Inputs for a compiled formula: single cells as today, ranges ("F2:H9") as a 2D grid."""
     import schedula  # type: ignore[import]  # dependency of formulas
 
     inputs = {}
@@ -112,7 +112,7 @@ def _gate_inputs(needed, cells_upper: dict) -> dict:
             continue
         c1, c2 = _col_letter_to_index(m.group(1)), _col_letter_to_index(m.group(3))
         r1, r2 = int(m.group(2)), int(m.group(4))
-        # np.array, not a nested list: INDEX over a plain list gives #VALUE! (B-P904-4)
+        # np.array, not a nested list: INDEX over a plain list gives #VALUE!
         inputs[addr] = np.array([[cells_upper.get(f"{_col_index_to_letter(c)}{r}", schedula.EMPTY)
                                   for c in range(c1, c2 + 1)] for r in range(r1, r2 + 1)], dtype=object)
     return inputs
@@ -228,7 +228,7 @@ def _check_solvability(sheet_plan_dict: dict, sheet_data_dict: dict) -> tuple[bo
                 needed = set(func.inputs.keys())
                 inputs = _gate_inputs(needed, cells_upper)
                 result = func(**inputs)
-                value = np.asarray(result, dtype=object).ravel()[0]  # SUM etc. give a scalar (B-P904-4)
+                value = np.asarray(result, dtype=object).ravel()[0]  # SUM etc. give a scalar
                 if hasattr(value, "item"):  # numpy scalar, e.g. MATCH gives np.int64
                     value = value.item()
             except Exception as e:
@@ -269,7 +269,7 @@ def _build_data_request(plan: ExercisePlan, sheet_plan: dict, prev_sheets_data: 
         context_parts.append(f"Leave these columns EMPTY (students will fill them): {student_fills}")
 
     first_sheet = plan.sheets[0].name if plan.sheets else ""
-    # Own steps, plus steps on other sheets that read this one (B-P907-2)
+    # Own steps, plus steps on other sheets that read this one
     step_formulas = [st.formula for st in plan.steps if st.formula and (
         (st.sheet or first_sheet) == sheet_plan["name"] or _reads_sheet(st.formula, sheet_plan["name"]))]
     if step_formulas:
@@ -427,7 +427,7 @@ def start_exercise_with_llm(
             replan_reason = ""
 
             first_sheet = exercise_plan.sheets[0].name if exercise_plan.sheets else ""
-            # Reference sheets first, so a step that looks one up can be checked (B-P904-3); stable sort.
+            # Reference sheets first, so a step that looks one up can be checked; stable sort.
             for sheet_plan in sorted(exercise_plan.sheets, key=lambda sp: bool(sp.student_fills) or any(
                     (st.sheet or first_sheet) == sp.name for st in exercise_plan.steps)):
                 sheet_dict = sheet_plan.model_dump() if hasattr(sheet_plan, "model_dump") else dict(sheet_plan)
@@ -541,7 +541,7 @@ def start_exercise_with_llm(
                         sheet_attempts.append({"attempt": attempt + 1, "passed": False, "reason": "; ".join(problems), "fix_instruction": ""})
                         retry_reason = "STEP CHECK FAILURE: " + "; ".join(problems) + ". Regenerate the data so every quoted criterion appears exactly in the data and each step gives a non-zero answer."
                         logger.warning("EXERCISE step check FAILED for sheet '%s' (attempt %d): %s", sheet_dict["name"], attempt + 1, "; ".join(problems))
-                        # A criterion missing from a reference sheet can only be fixed by regenerating that sheet (B-P907-2)
+                        # A criterion missing from a reference sheet can only be fixed by regenerating that sheet
                         if any("is not in the data" in p for p in problems):
                             step_formulas = [st.formula for st in exercise_plan.steps if st.formula and (st.sheet or first_sheet) == sheet_dict["name"]]
                             regenerated = False
@@ -676,7 +676,7 @@ def start_exercise_with_llm(
                     {"messages": [ai_response]}, only_text=True, exclude_think=True, json_output=False
                 ))
                 rec.set_parsed(tutor_message)
-        except Exception as e:  # the exercise is ready; don't fail it over the opener (B-P904-5)
+        except Exception as e:  # the exercise is ready; don't fail it over the opener
             logger.warning("EXERCISE opening message FAILED (%s); using a plain opener", e)
             tutor_message = plain_opener
         # The opening message sees the whole plan: never let it give away a step's formula.

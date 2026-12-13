@@ -1,5 +1,5 @@
 {
- "_source": "tester-logs/p101/frontend/events.jsonl lines 18-19 (attempt_snapshot, review_ready), exercise ef20e1c4 (L9)",
+ "_source": "a test-run events.jsonl, lines 18-19 (attempt_snapshot, review_ready), exercise ef20e1c4 (L9)",
  "steps": [
   {
    "goal": "Count how many enrollment records match each query department, course, and status.",

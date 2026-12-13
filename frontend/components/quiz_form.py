@@ -6,7 +6,7 @@ def render_short_answers_and_submit(quiz_data, number_offset, disabled):
     """Short-answer questions + "Submit quiz" in one form. Returns True on the submit run.
 
     Inside a form the text box never sends on blur, so a typed but unconfirmed answer
-    goes to the server together with the single "Submit quiz" click (plan 13).
+    goes to the server together with the single "Submit quiz" click.
     """
     with st.form("quiz_submit_form", enter_to_submit=False, border=False):
         for i, q in enumerate(quiz_data.get("short_answer_questions", [])):

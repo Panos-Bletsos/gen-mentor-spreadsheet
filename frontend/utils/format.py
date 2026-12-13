@@ -18,7 +18,7 @@ def md_text(s):
     """Escape `$` so Streamlit shows it as text, not LaTeX math. Code spans stay as they are.
 
     One-line text (options, goals, titles) also gets leading markdown escaped, so ">100" is not a
-    quote (B-P902b-3). Multi-line text (documents, chat) keeps its real quotes and headings.
+    quote. Multi-line text (documents, chat) keeps its real quotes and headings.
     """
     if s is None:
         return ""
@@ -27,12 +27,12 @@ def md_text(s):
     return out if "\n" in out else _LEAD_RE.sub(_lead, out, count=1)
 
 
-TEXT_WORD_BUDGET = 600  # plan 13: 10 min = 5 quiz + 1 margin + 4 reading x 150 wpm (English first language)
+TEXT_WORD_BUDGET = 600  # 10 min = 5 quiz + 1 margin + 4 reading x 150 wpm (English first language)
 _TABLE_SEP_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
 
 
 def count_words(text) -> int:
-    """Plan 13: tokens between spaces that hold a letter or digit. `=SUM(A1:A5)` is 1; `|`, `---`, `#` are 0.
+    """Tokens between spaces that hold a letter or digit. `=SUM(A1:A5)` is 1; `|`, `---`, `#` are 0.
     Same rule as backend agents/search_enhanced_knowledge_drafter.count_words (keep both the same)."""
     return sum(1 for t in str(text or "").split() if re.search(r"[A-Za-z0-9]", t))
 

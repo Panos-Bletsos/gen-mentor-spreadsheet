@@ -71,7 +71,7 @@ class TutorChatPayload(BaseModel):
 	external_resources: Optional[str] = None
 	mode: str = "general"  # "general" or "exercise"
 	exercise_context: Optional[dict] = None  # {"plan": {...}, "sheet_snapshot": {...}}
-	lifecycle: Optional[str] = None  # "exercise_completed" = the Finish reply (plan 12: no RAG)
+	lifecycle: Optional[str] = None  # "exercise_completed" = the Finish reply (no RAG)
 
 	@field_validator("learner_profile")
 	@classmethod
@@ -107,7 +107,7 @@ class AITutorChatbot(BaseAgent):
 		logger.info("TUTOR    chat starting (mode=%s, messages=%d, use_search=%s)", mode, msg_count, data.get("use_search", True))
 
 		external_context = data.get("external_resources") or ""
-		# Plan 12: the Finish reply gets no web search or RAG.
+		# The Finish reply gets no web search or RAG.
 		if self.search_rag_manager is not None and query and data.get("lifecycle") != "exercise_completed":
 			try:
 				if data.get("use_search", True):
@@ -138,7 +138,7 @@ class AITutorChatbot(BaseAgent):
 				"selection": json.dumps(exercise_ctx.get("selection")),
 				"current_step": json.dumps(exercise_ctx.get("current_step")),
 			}
-			# After the review the formulas are no longer secret: drop the guard (G7/D-08 change).
+			# After the review the formulas are no longer secret: drop the guard.
 			if exercise_ctx.get("review_done"):
 				input_vars.update(formula_line="", formula_rule=exercise_review_done_rule, forbidden_formula="")
 			else:
@@ -159,7 +159,7 @@ class AITutorChatbot(BaseAgent):
 			raw_reply = self.invoke(input_vars, task_prompt=task_prompt)
 			return {"response": raw_reply, "tool_calls": []}
 
-		# Exercise mode: plain text reply, then the formula post-check (D-08).
+		# Exercise mode: plain text reply, then the formula post-check.
 		lang_messages = self._build_messages(input_vars, task_prompt=task_prompt)
 		if trace_session is not None:
 			with trace_session.span("AITutorChatbot", "chat_exercise") as rec:

@@ -89,7 +89,7 @@ def test_current_step_and_lesson_done():
     assert not lesson_done(STEPS, _res(), [])
 
 
-# --- D-15: a formula must use a cell reference or a function call ---
+# --- a formula must use a cell reference or a function call ---
 
 import pytest  # noqa: E402
 
@@ -146,7 +146,7 @@ def test_check_message():
         assert not any(c in text for c in ["E2", "E3", "E4", "E5"])
 
 
-# --- D-15 range check: the formula must refer to every cell of each expected range ---
+# --- range check: the formula must refer to every cell of each expected range ---
 
 from utils.step_check import covers_expected_ranges, expected_formulas  # noqa: E402
 
@@ -210,7 +210,7 @@ def test_expected_formulas_fills_row():
     assert expected_formulas(steps) == {"Sales": {"D2": "=SUM(B2:C2)", "D3": "=SUM(B3:C3)"}}
 
 
-# --- D-15 function check: the formula must use every function of the expected formula ---
+# --- function check: the formula must use every function of the expected formula ---
 
 from utils.step_check import uses_expected_functions  # noqa: E402
 

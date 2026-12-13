@@ -1,4 +1,4 @@
-"""Plan 13: Text lesson length, counted on the page and logged in document_ready."""
+"""Text lesson length, counted on the page and logged in document_ready."""
 import os
 import sys
 

@@ -1,4 +1,4 @@
-"""B-P901b-1: `$` must show as text, not LaTeX math. Values stay raw."""
+"""`$` must show as text, not LaTeX math. Values stay raw."""
 import os
 import sys
 
@@ -46,7 +46,7 @@ def test_radio_keeps_raw_value():
     assert at.session_state["r"] == "$B$1"
 
 
-# B-P902b-3: leading markdown in one-line text must show as text.
+# leading markdown in one-line text must show as text.
 def test_leading_markdown_escaped():
     assert md_text(">100") == r"\>100"
     assert md_text(">=5") == r"\>=5"
@@ -75,7 +75,7 @@ def test_radio_keeps_raw_gt_value():
     assert at.session_state["r"] == ">100"
 
 
-# Plan 13 live check: a bare marker option rendered as a blank (empty heading / list item).
+# Live check: a bare marker option rendered as a blank (empty heading / list item).
 def test_bare_markers_escaped():
     assert md_text("#") == r"\#"
     assert md_text("-") == r"\-"

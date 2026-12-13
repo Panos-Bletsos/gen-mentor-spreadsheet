@@ -1,4 +1,4 @@
-"""F5: Text lesson pages must not offer a Regenerate button (it would give Text participants extra content)."""
+"""Text lesson pages must not offer a Regenerate button (it would give Text participants extra content)."""
 from pathlib import Path
 
 PAGE = Path(__file__).resolve().parents[1] / "pages" / "knowledge_document.py"
@@ -8,7 +8,7 @@ def test_no_regenerate_button():
     assert "Regenerate" not in PAGE.read_text()
 
 
-# ---- plan 07: document_ready (lesson time for Text starts when the reading text is ready) ----
+# ---- document_ready (lesson time for Text starts when the reading text is ready) ----
 import json  # noqa: E402
 import sys  # noqa: E402
 
@@ -123,7 +123,7 @@ def test_no_document_ready_when_a_stage_fails(sandbox, stages):
 
 
 def test_document_ready_has_length_fields(sandbox, stages):
-    """Plan 13: document_ready carries the text length (fake document "# T\\n\\n## A\\ntext\\n\\n## B\\nmore")."""
+    """document_ready carries the text length (fake document "# T\\n\\n## A\\ntext\\n\\n## B\\nmore")."""
     _, events = sandbox
     at = _text_app(); _seed_text(at)
     at.run()

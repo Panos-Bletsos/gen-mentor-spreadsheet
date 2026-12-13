@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 def count_words(text) -> int:
-    """Plan 13: tokens between spaces that hold a letter or digit. `=SUM(A1:A5)` is 1; `|`, `---`, `#` are 0.
+    """Tokens between spaces that hold a letter or digit. `=SUM(A1:A5)` is 1; `|`, `---`, `#` are 0.
     Same rule as frontend/utils/format.count_words (keep both the same)."""
     return sum(1 for t in str(text or "").split() if re.search(r"[A-Za-z0-9]", t))
 
@@ -92,7 +92,7 @@ class SearchEnhancedKnowledgeDrafter(BaseAgent):
                 data["external_resources"] = f"{ext}{context}"
         raw_output = self.invoke(data, task_prompt=search_enhanced_knowledge_drafter_task_prompt)
         first = KnowledgeDraft.model_validate(raw_output).model_dump()
-        # Plan 13: one rewrite of a draft that is too long (Text lesson <= 10 min)
+        # One rewrite of a draft that is too long (Text lesson <= 10 min)
         return shorten_if_long(first, lambda n: KnowledgeDraft.model_validate(self.invoke(
             {**data, "n_words": n, "max_words": DRAFT_MAX_WORDS},
             task_prompt=search_enhanced_knowledge_drafter_task_prompt + draft_too_long_note)).model_dump())

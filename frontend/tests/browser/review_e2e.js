@@ -755,7 +755,7 @@ async function atPulsePeak(frame) {
 async function N1(browser) {
   const tag = "N1";
   const payload = fixture("l9-review.json");
-  L.seed("seed-L9-p101.json");
+  L.seed("seed-L9-chained.json");
   const { ctx, page } = await newPage(browser, 1440, 900);
   // The seed has L9 done and its exercise (ef20e1c4) still current: open the exercise page directly.
   // That page keeps the app's side menu, so the frame sits lower: scroll it into view for real clicks.

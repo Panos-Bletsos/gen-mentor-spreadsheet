@@ -41,7 +41,7 @@ def step_result(step, cell_results, solved_i) -> str | None:
 def hint_row(shown, first_open_i, hinted, n):
     """("hint", i) | ("used", i) | ("goto", first_open_i) | ("none", None).
 
-    Hints are only for the first open step (D-09)."""
+    Hints are only for the first open step."""
     if first_open_i is None or first_open_i >= n:
         return ("none", None)
     if shown != first_open_i:

@@ -1,4 +1,4 @@
-"""Fixed L1-L10 curriculum, groups and conditions (D-02, D-03, D-13). No locks. No Streamlit import."""
+"""Fixed L1-L10 curriculum, groups and conditions. No locks. No Streamlit import."""
 
 from __future__ import annotations
 

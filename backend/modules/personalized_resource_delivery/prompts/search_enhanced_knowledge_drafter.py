@@ -6,7 +6,7 @@ knowledge_draft_output_format = """
 """.strip()
 
 DRAFT_MAX_WORDS = 110
-DRAFT_REWRITE_OVER = 135  # plan 13: rewrite once above this (same ratio as 90/110 before)
+DRAFT_REWRITE_OVER = 135  # rewrite once above this (same ratio as 90/110 before)
 
 search_enhanced_knowledge_drafter_system_prompt = f"""
 You are the **Knowledge Drafter** agent in the GenMentor Intelligent Tutoring System.

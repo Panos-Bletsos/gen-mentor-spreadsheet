@@ -945,8 +945,8 @@ def summary(people, steps, lessons, folders, t_info=None):
                      if l["source"] == p["source"] and l["steps_open_at_finish"] != "")
         out.append(f"- {p['source']}: " + ", ".join(f"{m} {p[f'mistakes_{m}']}" for m in MISTAKES)
                    + f"; steps open at Finish {open_n}")
-    out.append("Doing lessons end at Finish since 2026-10-13, with the Finish reply wait left out; "
-               "older logs end at the last step done.")
+    out.append("Doing lessons end at Finish, with the Finish reply wait left out; "
+               "logs from older app versions, before Finish ended the lesson, end at the last step done.")
     left = [f"{p['source']} {p['exercises_left_out']} ({p['steps_left_out']} steps)" for p in people if p["exercises_left_out"]]
     out += ["", "Exercises left out (replaced by 'Get a new exercise'): "
             + (", ".join(left) + "; others none." if left else "none.")]
@@ -973,13 +973,13 @@ def summary(people, steps, lessons, folders, t_info=None):
     out += ["", f"Text length (words, from document_ready): "
             + (f"median {statistics.median(w):g}, range {min(w)}-{max(w)}, n = {len(w)}" if w else "none")
             + f"; over the {TEXT_WORD_BUDGET} budget: {over}; n empty: {len(text_rows) - len(w)}",
-            "Empty for Text lessons logged before 2026-10-13."]
+            "Empty for Text lessons logged by app versions without a document_ready line."]
     out += ["", "Note: lesson time starts at the first exercise_ready (Doing) or document_ready (Text). The wait for a "
             "replacement exercise ('Get a new exercise', click to the next exercise_ready) is left out; time on the replaced "
             "exercise counts, and so do the waits for chat replies; breaks count in lesson_minutes and are left out of "
             "lesson_minutes_no_breaks. A Text lesson logs almost nothing while the student reads (chat only; quiz answers "
             "are written at Submit), so reading of more than 5 min is cut from the no-breaks time: it is unreliable for Text. Empty when the start is not in the log: Text "
-            "lessons and replaced exercises logged before 2026-10-13 have no document_ready or click line; "
+            "lessons and replaced exercises logged by app versions without a document_ready or click line; "
             "the time is not estimated.",
             "", "Paas mental effort: not collected.",
             "", "Quiz counts: right, wrong (answered but wrong) and blank are separate; blank also counts as wrong in the app.", ""]

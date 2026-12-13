@@ -1,186 +1,92 @@
-<div align="center">
-  <p align="center">
-    <img src="resources/logo.png" alt="GenMentor Logo" width="300"/>
-  </p>
-  <p><b>LLM-powered & Goal-oriented Tutoring System</b></p>
+# Spreadsheet exercises with an AI tutor (a GenMentor fork)
 
-  <p>
-    <a href="https://www.tianfuwang.tech/gen-mentor">Website</a> &nbsp;·&nbsp;
-    <a href="https://arxiv.org/pdf/2501.15749">Paper</a> &nbsp;·&nbsp;
-    <a href="https://gen-mentor.streamlit.app/">Demo</a> &nbsp;·&nbsp;
-    <a href="https://youtu.be/vTdtGZop-Zc">Video</a>
-  </p>
+This repo is a fork of [GenMentor](https://www.tianfuwang.tech/gen-mentor), an LLM-powered multi-agent tutoring system (WWW 2025). On top of GenMentor it adds an interactive environment for practising spreadsheet formulas, with an AI tutor that creates the exercises and guides the student through them.
 
-</div>
+What the fork adds:
 
----
+- A fixed course of ten lessons (L1 to L10, from SUM and AVERAGE to INDEX and MATCH), in `frontend/assets/curriculum.json`.
+- Two kinds of lesson. A **Doing** lesson is a spreadsheet exercise made by the LLM for that lesson: the student works on a live spreadsheet (Univer) next to a tutor panel, checks each step, can ask for a hint (the hint also marks the cells to use) or chat with the tutor, and at the end watches a review in which the tutor walks through every step on the student's own sheet. A **Text** lesson is a generated reading text with a short quiz. Each participant gets half of the lessons as Doing and half as Text (odd participant ids start with Doing, even ids with Text).
+- A final test of spreadsheet items (`frontend/assets/final_test.json`, built by `scripts/build_final_test.py`).
+- An event log of everything the student does (`events.jsonl`) and backend traces of every LLM call, plus tools to analyse them (`scripts/analysis/`).
 
-> [!IMPORTANT]  
-> :sparkles: Welcome to visit the [GenMentor website](https://www.tianfuwang.tech/gen-mentor) to learn more about our work!
+The study with this app ran on OpenAI gpt-5.5 (`gpt-5.5-2026-04-23`, with `gpt-5.4-mini` for the exercise's opening message). The model for each step is set in `backend/config/main.yaml`; see `docs/llm-model-configuration.md`.
 
-This is official code of our paper "*LLM-powered Multi-agent Framework for Goal-oriented Learning in Intelligent Tutoring System*", accepted by **WWW 2025 (Industry Track) as an Oral Presentation**.
+## Run it locally
 
-In this paper, we propose GenMentor, a large language model (LLM)-powered multi-agent framework designed for goal-oriented learning in Intelligent Tutoring Systems (ITS). This framework emphasizes personalization, adaptive learning, and goal-aligned content delivery, making it a robust solution for professional and lifelong learning scenarios.
-
-
-## 🏫 ITS Paradigm Comparison
-
-<div align="center">
-  <p align="center">
-    <img src="resources/its-paradigms.png" alt="GenMentor Overview" width="500" style="box-shadow: 0 8px 24px rgba(0,0,0,0.15); border-radius: 8px;"/>
-  </p>
-</div>
-
-| Paradigm | Typical characteristics | Primary focus |
-|---|---|---|
-| 🏫 Traditional MOOC | Static syllabus; pre-recorded lectures; fragmented learning | Broad access, low personalization |
-| 🤖 Chatbot ITS | Reactive Q&A; rule/LLM-driven; session-based help | Instant support, limited long-term adaptation |
-| 🎯 Goal-oriented ITS | Proactive planning; personalized paths; goal-aligned assessments | Targeted skill acquisition, continual adaptation |
-
-
-
-
-**🤖 Key Agent Modules**
-
-<div align="center">
-  <p align="center">
-    <img src="resources/genmentor-framework.png" alt="GenMentor Overview" width="700" style="box-shadow: 0 8px 24px rgba(0,0,0,0.15); border-radius: 8px;"/>
-  </p>
-</div>
-
-- 🧭 `Skill Gap Identifier`: Analyzes learner's current knowledge to identify gaps.
-- 👤 `Adaptive Learner Modeler`: Builds and updates learner profiles based on interactions.
-- 🗓️ `Learning Path Scheduler`: Creates personalized learning paths and schedules.
-- 📝 `Tailored Content Generator`: Produces customized learning materials and assessments.
-- 🧑‍🏫 `AI Chatbot Tutor`: Engages learners in dialogue, answering questions and providing support.
-
-**Key Demo Interfaces**
-
-<div align="center">
-  <p align="center">
-    <img src="resources/genmentor_demo_1.png" alt="GenMentor Demo Interface-1" width="400" style="box-shadow: 0 8px 24px rgba(0,0,0,0.15); border-radius: 8px; margin: 8px;"/>
-    <img src="resources/genmentor_demo_2.png" alt="GenMentor Demo Interface-2" width="400" style="box-shadow: 0 8px 24px rgba(0,0,0,0.15); border-radius: 8px; margin: 8px;"/>
-    <img src="resources/genmentor_demo_3.png" alt="GenMentor Demo Interface-3" width="400" style="box-shadow: 0 8px 24px rgba(0,0,0,0.15); border-radius: 8px; margin: 8px;"/>
-    <img src="resources/genmentor_demo_4.png" alt="GenMentor Demo Interface-4" width="400" style="box-shadow: 0 8px 24px rgba(0,0,0,0.15); border-radius: 8px; margin: 8px;"/>
-    <img src="resources/genmentor_demo_5.png" alt="GenMentor Demo Interface-5" width="400" style="box-shadow: 0 8px 24px rgba(0,0,0,0.15); border-radius: 8px; margin: 8px;"/>
-  </p>
-</div>
-
-## 🚀 Quick start
-
-Here, we briefly describe how to set up and run the GenMentor system locally. Please see more details in the respective `backend/` and `frontend/` directories.
-
-### 🛠️ Installation
-
-1. Backend environment setup
+Backend and frontend each have their own virtual environment.
 
 ```bash
 cd backend
-uv venv
-source .venv/bin/activate  # on Windows: .venv\Scripts\activate
+uv venv && source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
-
-2. Frontend environment setup
 
 ```bash
 cd frontend
-uv venv
-source .venv/bin/activate  # on Windows: .venv\Scripts\activate
+uv venv && source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
 
-### ⚙️ Configuration
-
-1. Configure LLM secrets (at least one) for backend
-
-*Option A*: update a `.env` file in `backend/`
+Put the OpenAI key in `backend/.env`:
 
 ```plaintext
-# Example for OpenAI:
 OPENAI_API_KEY="your-openai-api-key"
-
-# Example for DeepSeek:
-DEEPSEEK_API_KEY="your-deepseek-api-key"
 ```
 
-*Option B*: export environment variables in your shell
+Start and stop with the helper scripts, from the repo root:
 
 ```bash
-# Example for OpenAI:
-export OPENAI_API_KEY="your-openai-api-key"
-
-# Example for DeepSeek:
-export DEEPSEEK_API_KEY="your-deepseek-api-key"
-DEEPSEEK_API_KEY="your-deepseek-api-key"
-```
-
-2. Configure api endpoint for frontend
-
-If you would like to run the backend on a different host/port, please update the API URL in `frontend/config.py`:
-
-```python
-backend_endpoint = "http://127.0.0.1:5000/"
-```
-
-### ▶️ Running Locally
-
-> [!NOTE]
-> The default ports are 5000 for backend, 8501 for frontend by default
-
-*Option A*: Manual (preferred when using separate venvs)
-
-```bash
-# start backend
-cd backend
-source .venv/bin/activate  # on Windows: .venv\Scripts\activate
-uvicorn main:app --reload --port 5000
-```
-
-```bash
-# start frontend
-cd frontend
-source .venv/bin/activate  # on Windows: .venv\Scripts\activate
-streamlit run main.py --server.port 8501
-```
-
-*Option B*: Helper scripts (single shell; assumes uvicorn/streamlit on PATH)
-
-```bash
-# start backend
-bash ./scripts/start_backend.sh [PORT]
-
-# start frontend
-bash ./scripts/start_frontend.sh [PORT]
-
-# stop all
+bash ./scripts/start_backend.sh [PORT]    # default 5000
+bash ./scripts/start_frontend.sh [PORT]   # default 8501
 bash ./scripts/stop_all.sh
 ```
 
-### 🌐 Accessing the App
+Then open http://127.0.0.1:8501/. Set `PARTICIPANT_ID` before starting the frontend to choose the lesson order (odd or even, see above). If the backend runs on another host or port, change `backend_endpoint` in `frontend/config.py`.
 
-Finally, you can access:
+## Run it with Docker
 
-- Backend API: http://127.0.0.1:5000/
-- Frontend UI: http://127.0.0.1:8501/
+1. Copy `.env.tester.example` to `.env` in the repo root and fill in `OPENAI_API_KEY` and `PARTICIPANT_ID`.
+2. Start Docker Desktop, then run from the repo root:
 
-## 🚀 Demo Version of Web Application
+```bash
+docker compose up --build
+```
 
-Welcome to explore the demo version of the GenMentor web application:
+3. Open http://localhost:8501/. Stop with Ctrl+C, then `docker compose down`.
 
-[GenMentor Web App](https://gen-mentor.streamlit.app/)
+The logs of a session are written to `tester-logs/p<PARTICIPANT_ID>/`: `frontend/events.jsonl` (what the student did), `backend/` (HTTP log and LLM traces) and `console/`. Git ignores `tester-logs`.
 
-This interactive demo showcases GenMentor's core functionalities, including:
+## Tests
 
-- Skill Gap Identification: Precisely map learner goals to required skills.
-- Adaptive Learner Modeling: Capture learner progress and preferences.
-- Personalized Content Delivery: Generate tailored learning resources.
+```bash
+(cd frontend && .venv/bin/python -m pytest tests -q)
+(cd backend && .venv/bin/python -m pytest --noconftest tests/test_llm_steps.py tests/test_formula_guard.py tests/test_tutor_exercise_mode.py tests/test_expected_values.py tests/test_synthetic_spreadsheet_data.py tests/test_base_agent_retry.py tests/test_backend_hang.py tests/test_exercise_chain_offline.py tests/test_participant_logs.py -q)
+frontend/.venv/bin/python -m pytest scripts/analysis -q
+```
 
-You could also watch the demo video for a quick overview (click the image below):
+The backend files listed are the offline tests; the other backend tests call the LLM. Run the frontend tests from `frontend/`: two tests in `test_review_flow.py` depend on the working folder.
 
-[![Video Preview](https://img.youtube.com/vi/vTdtGZop-Zc/0.jpg)](https://youtu.be/vTdtGZop-Zc)
+## Analyse a logs folder
 
-## 📚 Citation
+All analysis scripts use only the Python standard library and are read-only. Run them from the repo root. The reported results were made with the system Python 3.9 (`/usr/bin/python3`).
+
+- `scripts/analysis/analyze.py FOLDER [FOLDER ...]`: per-participant, per-lesson and per-step tables (CSV) and a summary, from folders that hold an `events.jsonl` (for example `tester-logs/p1/frontend`). Output goes to `frontend/user_data/analysis/` (git ignores it) or to `--out DIR`.
+- `scripts/analysis/viewer.py FOLDER [FOLDER ...]`: one offline HTML page with an overview grid, a session timeline, a trace explorer and a replay of each exercise on the sheet (`replay.py`).
+- `scripts/analysis/measure.py EVENTS_JSONL START_LINE`: checks that an end-to-end run logged everything the analysis needs.
+- `scripts/analysis/findings/`: the scripts behind the reported results (participants, exercise quality, tutor help, cost and waiting time, Doing against Text). See `scripts/analysis/findings/README.md` for each command.
+
+For example, for two participants:
+
+```bash
+python3 scripts/analysis/analyze.py tester-logs/p1/frontend tester-logs/p2/frontend
+python3 scripts/analysis/findings/conditions.py . p1,p2
+```
+
+The event logs hold what the students typed. Keep real logs out of the repo.
+
+## Upstream GenMentor
+
+GenMentor is by Tianfu Wang et al.: [website](https://www.tianfuwang.tech/gen-mentor), [paper](https://arxiv.org/pdf/2501.15749). Its agent modules (skill gap identification, learner modelling, learning path scheduling, content generation, chatbot tutor) are still in `backend/modules/`. If you use this code, please cite the original paper:
 
 ```bibtex
 @inproceedings{wang2025llm,
@@ -190,3 +96,5 @@ You could also watch the demo video for a quick overview (click the image below)
   year={2025}
 }
 ```
+
+See `LICENSE` for the license.

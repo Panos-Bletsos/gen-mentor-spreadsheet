@@ -7,7 +7,7 @@ read from the live sheet (getWorkbookSnapshot()); without it the generated workb
 Writes fixtures/<seed>-fallback.json = player_payload(fallback_script(...)); with --rich (L2 only)
 fixtures/l2-rich.json from a hand-written script that uses every action type; with --wide (L10 only)
 fixtures/l10-wide.json, a script whose marks and typing span Summary A..F (wider than the grid at
-1280x720), with one beat on Appointment Log. With --l9 (seed-L9-p101.json) fixtures/l9-review.json the way
+1280x720), with one beat on Appointment Log. With --l9 (seed-L9-chained.json) fixtures/l9-review.json the way
 prepare_review builds it: the tutor's logged script from tests/fixtures/l9_chained_review.json if
 validate_script accepts it, else the fallback. Prints the paths (and the source for --l9).
 """

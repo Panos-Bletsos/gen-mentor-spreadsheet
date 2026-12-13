@@ -1,4 +1,4 @@
-"""Plan 13: Text lesson length (about 600 words). Offline, no LLM."""
+"""Text lesson length (about 600 words). Offline, no LLM."""
 import os
 import sys
 

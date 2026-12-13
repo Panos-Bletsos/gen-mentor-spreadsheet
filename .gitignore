@@ -32,8 +32,7 @@ logs/
 # Test run output (e2e logs, check results). Kept on disk, not in git.
 test-results/
 
-# Thesis docs, notes, presentation, supervisor meetings
-# (everything lives under thesis/)
+# Private working folder, kept out of this repo
 thesis/
 
 # Tester Docker setup
@@ -48,3 +47,8 @@ frontend/tests/browser/spike_review.js
 
 # local instructions, not shared
 CLAUDE.local.md
+
+# Analysis output and local working state
+scripts/analysis/**/out/
+scripts/analysis/out/
+.superpowers/

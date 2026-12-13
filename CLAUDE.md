@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Fork of GenMentor (WWW 2025 — LLM-powered multi-agent intelligent tutoring system) adapted for an undergraduate thesis. The thesis goal is to provide an interactive environment on top of GenMentor, for exercising on spreadsheets, with an AI Tutor that creates exercises and guides the student through them.
+Fork of GenMentor (WWW 2025 — LLM-powered multi-agent intelligent tutoring system) adapted to provide an interactive environment on top of GenMentor for exercising on spreadsheets, with an AI Tutor that creates exercises and guides the student through them.
 
 The system has a Python backend (FastAPI) and a Python frontend (Streamlit), each with its own virtual environment.
 
@@ -33,7 +33,13 @@ bash ./scripts/start_frontend.sh [PORT]  # default 8501
 bash ./scripts/stop_all.sh
 ```
 
-There are no test suites or linters configured.
+### Tests
+```bash
+(cd frontend && .venv/bin/python -m pytest tests -q)          # run from frontend/
+(cd backend && .venv/bin/python -m pytest --noconftest tests/test_llm_steps.py tests/test_formula_guard.py tests/test_tutor_exercise_mode.py tests/test_expected_values.py tests/test_synthetic_spreadsheet_data.py tests/test_base_agent_retry.py tests/test_backend_hang.py tests/test_exercise_chain_offline.py tests/test_participant_logs.py -q)   # offline backend tests
+frontend/.venv/bin/python -m pytest scripts/analysis -q
+```
+No linters are configured.
 
 ## Architecture
 

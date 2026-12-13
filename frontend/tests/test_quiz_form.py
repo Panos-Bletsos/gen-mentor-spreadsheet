@@ -1,4 +1,4 @@
-"""Plan 13: a typed short answer must reach the server with the first "Submit quiz" click."""
+"""A typed short answer must reach the server with the first "Submit quiz" click."""
 import os
 import sys
 

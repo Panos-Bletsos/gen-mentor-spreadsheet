@@ -1,4 +1,4 @@
-// End-to-end checks for the Exercise panel redesign (docs/superpowers/plans/2026-10-21-exercise-panel-redesign.md).
+// End-to-end checks for the Exercise panel.
 // PARTICIPANT_ID=2 REVIEW_FORCE_FALLBACK=1 bash ./scripts/start_frontend.sh 8621, no backend (the chat gets the
 // "trouble connecting" reply, so nothing is paid for).   node frontend/tests/browser/panel_e2e.js
 // SHOTS=<dir> sets the screenshot folder (panel-open.png, panel-folded.png, panel-review.png).

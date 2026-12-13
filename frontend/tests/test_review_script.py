@@ -14,7 +14,7 @@ from utils.review_script import (  # noqa: E402
     validate_script,
 )
 
-# Spec section 4 example: sheet Sales, steps F2 (wrong), F3 (solved), F4 (empty).
+# Example: sheet Sales, steps F2 (wrong), F3 (solved), F4 (empty).
 STEPS = [
     {"goal": "Total North sales", "sheet": "Sales", "cells": ["F2"],
      "formula": '=SUMIFS(D2:D31,B2:B31,"North")', "explanation": "SUMIFS adds the amounts of North rows."},
@@ -243,7 +243,7 @@ def test_payload_start_states_follow_writes():
     assert _content(p["start_states"][2], "F2") == '=SUMIFS(D2:D31,B2:B31,"North")'
     assert _content(p["start_states"][0], "F4") is None
     assert _content(p["end_state"], "F4") == "=MAX(D2:D31)"
-    # A good step keeps the student's formula (G3).
+    # A good step keeps the student's formula.
     assert _content(p["end_state"], "F3") == '=COUNTIF(B2:B31,"North")'
     sel = p["slides"][0]["actions"][0]
     assert sel == {"type": "select", "range": {"sheet": "Sales", "r1": 1, "c1": 5, "r2": 1, "c2": 5}}
@@ -336,8 +336,8 @@ def test_player_payload_sets_anchors():
     assert _captions(fb["slides"])[0]["anchor"] == _rng("Sales", 1, 5)   # the step box F2
 
 
-# Chained range in a reference formula (docs/superpowers/plans/2026-10-21-chained-range-fix.md).
-# p101, exercise ef20e1c4 (L9): the plan's step 2 had $C$2:$C$2:$C$9; Univer showed #VALUE!.
+# Chained range in a reference formula.
+# Test-run exercise ef20e1c4 (L9): the plan's step 2 had $C$2:$C$2:$C$9; Univer showed #VALUE!.
 import json  # noqa: E402
 from pathlib import Path  # noqa: E402
 
@@ -411,7 +411,7 @@ def test_l9_fallback_is_valid_and_clean():
     assert fills and not any(malformed(f) for f in fills)
 
 
-# Teaching review: concept slides, click Next (docs/superpowers/plans/2026-10-21-teaching-review-click-next.md).
+# Teaching review: concept slides, click Next.
 from utils.review_script import CONCEPTS, DOLLAR_CONCEPT, LABEL_MAX, ordered_functions  # noqa: E402
 
 COUNTIF_CONCEPT = {"step": 1, "kind": "concept", "actions": [

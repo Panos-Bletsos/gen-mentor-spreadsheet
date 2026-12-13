@@ -1,7 +1,7 @@
 """Pure helpers for the tutor's review on the sheet (no Streamlit import).
 
 build_attempt: the student's locked attempt, per step, with the step check's status.
-validate_script: checks an LLM review script against the attempt (spec section 4).
+validate_script: checks an LLM review script against the attempt.
 fallback_script: the plain review built from the plan when the LLM fails.
 player_payload: the script with ranges resolved to 0-based row/col, plus the step cells'
 content at the start of every slide and at the end, for the player in univer.js.

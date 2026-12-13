@@ -1,4 +1,4 @@
-"""Whole exercise chain with stub LLMs (no network). B-P904-3 sheet order, B-P904-5 opening fallback.
+"""Whole exercise chain with stub LLMs (no network). Covers sheet order and the opening fallback.
 
 Run with: .venv/bin/python -m pytest --noconftest tests/test_exercise_chain_offline.py -q
 """
@@ -35,7 +35,7 @@ CELLS = {
 }
 
 
-# L9: Tickets (reference, listed first) is read by a quoted SUMIFS criterion on Summary (B-P907-2).
+# L9: Tickets (reference, listed first) is read by a quoted SUMIFS criterion on Summary.
 PLAN_L9 = ExercisePlan(
     exercise_type="fill_formulas", scenario="Help desk tickets.", row_count=2,
     sheets=[

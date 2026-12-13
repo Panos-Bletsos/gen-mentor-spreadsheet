@@ -1,4 +1,4 @@
-"""Post-check for tutor chat replies: never let the current step's formula through (D-08).
+"""Post-check for tutor chat replies: never let the current step's formula through.
 
 Pure, no LLM. Cell references lose only their row number, so the same formula on another
 row still matches, while another column, another number literal or just the function name

@@ -3,12 +3,12 @@
 Compares the student's live workbook (Univer `workbook.save()` output) with the expected
 values computed by the backend at generation time. A cell is right when it holds a formula
 that uses a cell reference or a function call, its value matches, and it refers to every cell
-of each range in the step's expected formula (D-15). Status `no_formula` = no formula, or a
+of each range in the step's expected formula. Status `no_formula` = no formula, or a
 formula with no cell reference and no function call. Status `wrong_range` = right value, but
 the formula skips cells of an expected range (e.g. `=MIN(C2,C7)` for `=MIN(C2:C7)`). Status
 `wrong_function` = right value and ranges, but the formula leaves out a function the expected
 formula uses (e.g. `=COUNTA(C2:C9)` for `=COUNT(C2:C9)`); extra functions are allowed. The
-current step is the first step that is neither solved nor answered (D-07).
+current step is the first step that is neither solved nor answered.
 """
 
 from __future__ import annotations
@@ -207,7 +207,7 @@ def step_correct(step: dict, results: dict) -> bool:
     return bool(cells) and all(sheet_res.get(a1) == "correct" for a1 in cells)
 
 
-# Plan 12: per-step check results, kept in check_history and logged as step_checked.
+# Per-step check results, kept in check_history and logged as step_checked.
 MISTAKES = ("wrong_function", "wrong_value", "wrong_range", "no_formula")
 
 
@@ -260,7 +260,7 @@ def current_step(steps: list[dict], results: dict, answered: Iterable[int] = ())
 
 
 def lesson_done(steps: list[dict], results: dict, answered: Iterable[int]) -> bool:
-    """THE done rule (D-07): every step solved or answered."""
+    """THE done rule: every step solved or answered."""
     return current_step(steps, results, answered) == len(steps)
 
 

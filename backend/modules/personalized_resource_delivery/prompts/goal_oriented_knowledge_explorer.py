@@ -9,7 +9,7 @@ session_knowledge_output_format = """
 }
 """.strip()
 
-MAX_KNOWLEDGE_POINTS = 4  # plan 13: Text lesson <= 10 min
+MAX_KNOWLEDGE_POINTS = 4  # Text lesson <= 10 min
 
 goal_oriented_knowledge_explorer_system_prompt = f"""
 You are the **Knowledge Explorer** agent in the GenMentor Intelligent Tutoring System.

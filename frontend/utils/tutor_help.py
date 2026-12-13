@@ -1,4 +1,4 @@
-"""Static hint helpers for the exercise page (D-09). No Streamlit import.
+"""Static hint helpers for the exercise page. No Streamlit import.
 
 The hint comes from what the exercise generator wrote for each step; no LLM call.
 """

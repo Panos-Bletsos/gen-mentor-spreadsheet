@@ -1,4 +1,4 @@
-"""One hung LLM call must not freeze the backend (B-P904-1). No network calls.
+"""One hung LLM call must not freeze the backend. No network calls.
 
 Run with: .venv/bin/python -m pytest --noconftest tests/test_backend_hang.py -q
 """

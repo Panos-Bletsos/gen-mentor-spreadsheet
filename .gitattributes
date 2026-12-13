@@ -1,0 +1,4 @@
+CLAUDE.md export-ignore
+.vscode export-ignore
+skills-lock.json export-ignore
+backend/gen_mentor_backend.egg-info export-ignore

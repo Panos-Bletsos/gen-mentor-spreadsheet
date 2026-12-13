@@ -1,5 +1,5 @@
-// Chained range check (docs/superpowers/plans/2026-10-21-chained-range-fix.md).
-// p101, exercise ef20e1c4 (L9): the plan's step 2 formula had $C$2:$C$2:$C$9 and the tutor's review typed it,
+// Chained range check.
+// Test-run exercise ef20e1c4 (L9): the plan's step 2 formula had $C$2:$C$2:$C$9 and the tutor's review typed it,
 // so J2 showed #VALUE!. This builds the payload the way prepare_review does (make_fixture.py --l9: the logged
 // script if validate_script accepts it, else the fallback), plays it and reads I2:K9.
 // Needs: PARTICIPANT_ID=2 REVIEW_FORCE_FALLBACK=1 bash ./scripts/start_frontend.sh 8621, no backend.
@@ -15,11 +15,11 @@ const ok = (name, pass, info) => { if (!pass) fails++; console.log((pass ? "PASS
 const WANT_J = [4, 4, 6, 6, 5, 5, 4, 3];
 
 (async () => {
-  const out = JSON.parse(execFileSync(PY, [path.join(__dirname, "make_fixture.py"), "seed-L9-p101.json", "--l9"],
+  const out = JSON.parse(execFileSync(PY, [path.join(__dirname, "make_fixture.py"), "seed-L9-chained.json", "--l9"],
     { env: Object.assign({}, process.env, { VIRTUAL_ENV: "" }) }).toString());
   const payload = JSON.parse(fs.readFileSync(out[0], "utf8"));
   console.log("payload source:", out[1]);
-  L.seed("seed-L9-p101.json");
+  L.seed("seed-L9-chained.json");
   const browser = await L.launch();
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   const errs = [];
@@ -31,7 +31,7 @@ const WANT_J = [4, 4, 6, 6, 5, 5, 4, 3];
     window.__ended = null; reviewEvents().then((v) => { window.__ended = v; }); });
   await frame.evaluate(() => lockForReview());
   await frame.evaluate((p) => startReview(p), payload);
-  // Next after every beat (docs/superpowers/plans/2026-10-21-teaching-review-click-next.md).
+  // Next after every beat.
   for (let n = 0; n < 300 && (await frame.evaluate(() => _rv.playing)); n++) {
     const t0 = Date.now();
     while (!(await frame.evaluate(() => _rv.ready && !document.getElementById("rv-next").disabled)) && Date.now() - t0 < 120000) await L.sleep(100);

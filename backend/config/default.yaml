@@ -7,6 +7,8 @@ log_level: INFO
 
 llm:
   provider: openai
+  # Base default only. The study ran on gpt-5.5 (gpt-5.5-2026-04-23): main.yaml sets it in its llm
+  # block and overrides this value; the OpenAI API key comes from the environment file (.env).
   model_name: gpt-4.1-nano
   base_url: null
 

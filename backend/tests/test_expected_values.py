@@ -234,7 +234,7 @@ def test_step_check_na_on_this_sheet_reported():
     assert any("#N/A" in p for p in problems)
 
 
-# B-P902b-4: the gate must pass range inputs ($F$2:$H$4) to the compiled formula.
+# the gate must pass range inputs ($F$2:$H$4) to the compiled formula.
 def _catalog_sheet_and_plan(steps, codes=("P1", "P2", "P3", "P2")):
     cells = {"A1": "Order", "B1": "Code", "C1": "Qty", "D1": "Name", "E1": "Pos",
              "F1": "Code", "G1": "Name", "H1": "Price", "I1": "Rate", "I2": 2}
@@ -365,7 +365,7 @@ def test_planner_replans_once_on_whole_column(monkeypatch, tmp_path):
     assert out["quality_summary"]["quality_passed"]
 
 
-# B-P904-4: INDEX over a range gave #VALUE! in the gate; an aggregate result (SUM) crashed it.
+# INDEX over a range gave #VALUE! in the gate; an aggregate result (SUM) crashed it.
 def test_solvability_gate_index_match():
     ok, msg = _gate([{"goal": "g", "sheet": "Orders", "target": "Pos",
                       "formula": "=INDEX($G$2:$G$4,MATCH(B{row},$F$2:$F$4,0))"}])
@@ -386,7 +386,7 @@ def test_solvability_gate_sum_over_range():
     assert ok, msg
 
 
-# B-P904-3: a step that looks up another sheet only resolves once that sheet is in the list.
+# a step that looks up another sheet only resolves once that sheet is in the list.
 def test_step_check_needs_the_lookup_sheet():
     requests = {"name": "Requests", "cells": {"A1": "Req", "B1": "Code", "C1": "Item",
                                               "A2": "R1", "B2": "P1", "A3": "R2", "B3": "P2"}}
@@ -405,7 +405,7 @@ def test_step_check_needs_the_lookup_sheet():
     assert check_sheet_steps(plan, [requests, catalog], "Requests") == []
 
 
-# Chained range (p101, ef20e1c4 L9): the formulas lib reads C2:C2:C9 as a box, Univer gives #VALUE!.
+# Chained range (test-run exercise ef20e1c4, L9): the formulas lib reads C2:C2:C9 as a box, Univer gives #VALUE!.
 L9_CHAINED = "=SUMIFS($E$2:$E$9,$B$2:$B$9,F{row},$C$2:$C$2:$C$9,G{row},$D$2:$D$9,H{row})"
 
 
