@@ -92,9 +92,9 @@ def parse_messages(text):
     return int(m.group(1)), int(m.group(2))
 
 
-def parse_failed_alone(text):
-    n = _search(r"^Pooled, of (\d+) failed checks:", text, "after_failed_check.py 'Pooled, of'")
-    k = _search(r"^- alone: (\d+)", text[n.end():], "after_failed_check.py '- alone:'")
+def parse_failed_again(text):
+    n = _search(r"^Pooled, of (\d+) failed checks", text, "after_failed_check.py 'Pooled, of'")
+    k = _search(r"^- again: (\d+)", text[n.end():], "after_failed_check.py '- again:'")
     return int(k.group(1)), int(n.group(1))
 
 
@@ -149,8 +149,8 @@ RATES = [
     ("steps solved without a hint", "a step", "student_progress.py", parse_steps_no_hint, True, None),
     ("replies followed by a solve within 180 s", "a tutor reply on an open step", "general_metrics.py",
      parse_replies, True, None),
-    ("failed checks followed by a move alone", "a failed check", "after_failed_check.py", parse_failed_alone,
-     True, None),
+    ("failed checks followed by checking again without help", "a failed check started with Check my work",
+     "after_failed_check.py", parse_failed_again, True, None),
     ("helped steps with no failed check before the help", "a step with help (hint or chat)",
      "student_progress.py", parse_help_before_mistake, True, None),
     ("messages with a cell reference or formula", "a student message", "general_metrics.py", parse_messages,

@@ -108,10 +108,18 @@ def test_parse_messages():
     assert ri.parse_messages(text) == (2, 15)
 
 
-def test_parse_failed_alone():
-    text = ("Failed checks counted here (whole log): 8\n\n"
-            "Pooled, of 8 failed checks:\n- alone: 5 (62%)\n- chat: 2 (25%)\n- hint: 1 (12%)\n- none: 0\n")
-    assert ri.parse_failed_alone(text) == (5, 8)
+def test_parse_failed_again():
+    text = ("Failed checks, any trigger (whole log): 11\n"
+            "  started by the app (trigger auto), not followed: 3\n\n"
+            "Pooled, of 8 failed checks started with Check my work:\n- asked for help: 3 (38%)\n"
+            "  - chat: 2 (25%)\n  - hint: 1 (12%)\n- again: 4 (50%)\n- left: 1 (12%)\n- none: 0\n")
+    assert ri.parse_failed_again(text) == (4, 8)
+
+
+def test_parse_failed_again_rejects_old_label():
+    text = "Pooled, of 8 failed checks:\n- alone: 5 (62%)\n- chat: 2 (25%)\n"
+    with pytest.raises(ValueError):
+        ri.parse_failed_again(text)
 
 
 def test_parse_next_clicks():
@@ -157,7 +165,7 @@ def test_parse_help_before_mistake_no_pooled_row_raises():
 
 
 @pytest.mark.parametrize("parser", [
-    ri.parse_steps_solved, ri.parse_steps_no_hint, ri.parse_replies, ri.parse_failed_alone,
+    ri.parse_steps_solved, ri.parse_steps_no_hint, ri.parse_replies, ri.parse_failed_again,
     ri.parse_help_before_mistake, ri.parse_messages, ri.parse_next_clicks,
 ])
 def test_parsers_raise_when_line_missing(parser):
