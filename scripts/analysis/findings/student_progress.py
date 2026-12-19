@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Three descriptive analyses of the participants' Doing lessons.
+"""Descriptive analyses of the participants' Doing lessons.
 
 1. Learning over the lessons: per Doing lesson, by the order the student did it (1st..5th, by lesson_started)
    and by lesson number.
 2. Mistake rates by type: failed step_checked events by status, and by cell-level kind.
 3. Help-seeking style: per started step, time to first help, failed checks before help, help before any
    formula, fast repeated checks.
+4. Steps by outcome and help, and failed checks by status, each pooled and per participant, with
+   rows that add up to the steps or the failed checks.
 
 Stdlib only. Reuses scripts/analysis/analyze.py (per_steps, active_ms, expand, first_try) so step rows,
 "started", "solved" and "solved without hint" match steps.csv. Events with try >= 2 are dropped.
@@ -24,6 +26,10 @@ Definitions
 - First help: earliest hint or chat for step i at or after S.
 - Fast repeated check: a step_checked with trigger=button that comes less than 10 s after a failed
   step_checked of the same step.
+- Step with help (part 4): a step with a first help. Solved with no help: solved, no first help.
+  Solved after help: solved, with a first help. Not solved: no step_solved (open at the review, or
+  never started). Help before any failed check: no failed check of the step is earlier than its first
+  help; otherwise the help came after a failed check.
 
 Usage: python3 student_progress.py [REPO_ROOT [ID1,ID2,...]]   (folder names under tester-logs/; all if none)
 """
@@ -390,6 +396,58 @@ def part3(all_steps):
     return out
 
 
+def help_split(ss):
+    """Counts over a list of step dicts (started or not). The three outcomes add up to "steps";
+    "help before a failed check" and "help after a failed check" add up to "with help"."""
+    helped = [s for s in ss if s["first_help"]]
+    before = sum(s["failed_before_help"] == 0 for s in helped)
+    return {
+        "steps": len(ss),
+        "solved, no help": sum(s["solved"] and not s["first_help"] for s in ss),
+        "solved after help": sum(s["solved"] and bool(s["first_help"]) for s in ss),
+        "not solved": sum(not s["solved"] for s in ss),
+        "with help": len(helped),
+        "help before a failed check": before,
+        "help after a failed check": len(helped) - before,
+    }
+
+
+def failed_by_status(ss, trigger=None):
+    """(failed checks, Counter by status) over the steps' checks; only checks with the given
+    trigger when one is given. The counts by status add up to the failed checks."""
+    failed = [c for s in ss for c in s["checks"]
+              if c.get("status") in FAILED and (trigger is None or c.get("trigger") == trigger)]
+    return len(failed), Counter(c.get("status") for c in failed)
+
+
+def part4(all_steps):
+    out = ["## 4. Steps by outcome and help, failed checks by status", ""]
+    groups = [(pid, [s for s in all_steps if s["pid"] == pid]) for pid in PIDS] + [("all", all_steps)]
+    out.append("Help is a hint or a chat message in the exercise, tied to the step as in part 3. "
+               "All steps of the kept exercises, started or not.")
+    out.append("")
+    out.append("### Steps by outcome")
+    out += ["| who | steps | solved with no help | solved after help | not solved |", "|---" * 5 + "|"]
+    for name, ss in groups:
+        h = help_split(ss)
+        out.append(f"| {name} | {h['steps']} | {h['solved, no help']} | {h['solved after help']} | {h['not solved']} |")
+    out.append("")
+    out.append("### Steps with help, by whether the first help came before any failed check of the step")
+    out += ["| who | steps with help | help before any failed check | help after a failed check |", "|---" * 4 + "|"]
+    for name, ss in groups:
+        h = help_split(ss)
+        out.append(f"| {name} | {h['with help']} | {h['help before a failed check']} | {h['help after a failed check']} |")
+    for title, trigger in (("### Failed checks by status, any trigger", None),
+                           ("### Failed checks by status, checks started with Check my work (trigger button)", "button")):
+        out.append("")
+        out.append(title)
+        out += ["| who | failed checks | " + " | ".join(FAILED) + " |", "|---" * (2 + len(FAILED)) + "|"]
+        for name, ss in groups:
+            n, cnt = failed_by_status(ss, trigger)
+            out.append(f"| {name} | {n} | " + " | ".join(str(cnt[f]) for f in FAILED) + " |")
+    return out
+
+
 def main():
     bands = analyze.load_bands(ROOT / "frontend" / "assets" / "curriculum.json")
     all_steps, orders, all_orders, chats_all = [], {}, {}, {}
@@ -400,7 +458,8 @@ def main():
     print(f"Steps: {len(all_steps)}, started {sum(s['started'] for s in all_steps)}, "
           f"outcomes {dict(Counter(s['outcome'] for s in all_steps))}")
     print()
-    for block in (part1(all_steps, orders, all_orders, chats_all), part2(all_steps), part3(all_steps)):
+    for block in (part1(all_steps, orders, all_orders, chats_all), part2(all_steps), part3(all_steps),
+                  part4(all_steps)):
         print("\n".join(block))
         print()
 

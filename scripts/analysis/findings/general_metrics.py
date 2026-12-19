@@ -10,6 +10,7 @@ The only tunable numbers are the constants below; they were fixed before looking
   C  chat                  C1 shape of student messages
                            C2 replies that arrive after the student already changed the cells
                            C3 what happens after a reply
+                           C4 steps with a reply, by what followed the first reply
   D  behaviour             D1 first kind of help per exercise, and how stable it is per person
                            D2 several cells filled before the first check
                            D3 how references are locked in typed formulas
@@ -27,6 +28,7 @@ root, keep = sys.argv[1], sys.argv[2].split(",")
 FUNC = re.compile(r"\b([A-Z][A-Z0-9\.]{1,})\s*\(")
 REF = re.compile(r"(\$?)([A-Z]{1,3})(\$?)(\d+)")
 STR = re.compile(r'"([^"]*)"')
+REPLY_STEP_GROUPS = ("solved, no more help", "solved after more help", "not solved")
 
 
 def pct(a, b):
@@ -55,6 +57,27 @@ def expand(cells):
         else:
             out.add(c)
     return out
+
+
+def after_first_reply(reply_ms, solved_ms, help_ms):
+    """Group of a step that had a tutor reply while it was open (one of REPLY_STEP_GROUPS).
+
+    reply_ms: time of the first tutor reply sent while the step was open.
+    solved_ms: time of the step's first step_solved, None when it was never solved.
+    help_ms: times of the student's requests for help in that exercise, on any step: chat
+    messages the student sent in the exercise chat, and hint requests.
+    - "not solved": the step was never solved.
+    - "solved after more help": solved, with a request for help later than the reply and earlier
+      than the solve.
+    - "solved, no more help": solved, with no such request.
+    Every step gets exactly one group. A second chat message on the step, after the first reply,
+    is "more help" even when the tutor answered it before the solve.
+    """
+    if solved_ms is None:
+        return REPLY_STEP_GROUPS[2]
+    if any(reply_ms < t < solved_ms for t in help_ms):
+        return REPLY_STEP_GROUPS[1]
+    return REPLY_STEP_GROUPS[0]
 
 
 steps = {}                      # (p, lesson, idx) -> step dict from exercise_ready
@@ -131,12 +154,20 @@ for k in ["identical", "differs only in $", "same functions, other arguments", "
 words, with_ref, n_user = [], 0, 0
 replies = stale = 0
 after = Counter()
+first_reply = {}                # (p, lesson, idx) -> time of the first reply sent while the step was open
+solved_ms = {}                  # (p, lesson, idx) -> time of the first step_solved
+help_ms = defaultdict(list)     # (p, lesson) -> times of the student's chat messages and hint requests
 for p in keep:
     ev = events[p]
     review_at, solved_at = {}, {}
     for e in ev:
         if e["type"] == "review_requested": review_at.setdefault(e["lesson"], e["t_ms"])
-        if e["type"] == "step_solved": solved_at.setdefault((e["lesson"], e["step"]), e["t_ms"])
+        if e["type"] == "step_solved":
+            solved_at.setdefault((e["lesson"], e["step"]), e["t_ms"])
+            solved_ms.setdefault((p, e["lesson"], e["step"]), e["t_ms"])
+        if e["type"] == "hint_requested" or (e["type"] == "chat_message" and e.get("where") == "exercise"
+                                             and e["role"] == "user"):
+            help_ms[(p, e["lesson"])].append(e["t_ms"])
     last_user = None
     for i, e in enumerate(ev):
         if e["type"] != "chat_message" or e.get("where") != "exercise":
@@ -163,6 +194,7 @@ for p in keep:
             after["step already solved"] += 1
             continue
         after["open"] += 1
+        first_reply[(p, e["lesson"], sidx)] = min(e["t_ms"], first_reply.get((p, e["lesson"], sidx), e["t_ms"]))
         after["next check correct"] += bool(nxt and nxt["status"] == "correct")
         for w in AFTER_REPLY_S:
             after[f"solved within {w} s"] += bool(solved and solved - e["t_ms"] <= w * 1000)
@@ -177,6 +209,30 @@ print(f"  replies on an open step: {pct(o, replies)}")
 print(f"  next check on that step was correct: {pct(after['next check correct'], o)}")
 for w in AFTER_REPLY_S:
     print(f"  step solved within {w} s of the reply: {pct(after[f'solved within {w} s'], o)}")
+
+# ---- C4 ----
+by_group = defaultdict(Counter)     # participant -> group -> steps
+to_solve = []                       # seconds from the first reply to the solve, "solved, no more help" only
+for (p, lesson, idx), t in first_reply.items():
+    g = after_first_reply(t, solved_ms.get((p, lesson, idx)), help_ms[(p, lesson)])
+    by_group[p][g] += 1
+    if g == REPLY_STEP_GROUPS[0]:
+        to_solve.append((solved_ms[(p, lesson, idx)] - t) / 1000)
+n_rs = len(first_reply)
+print("C4 steps with a reply sent while the step was open, by what followed the first such reply")
+print(f"  steps: {n_rs} (they hold the {o} replies on an open step)")
+labels = ("solved with no more help asked (no chat message, no hint) between that reply and the solve",
+          "solved after asking for help again (a chat message or a hint between that reply and the solve)",
+          "not solved")
+for g, label in zip(REPLY_STEP_GROUPS, labels):
+    print(f"  {label}: {pct(sum(c[g] for c in by_group.values()), n_rs)}")
+print("  seconds from that reply to the solve, steps solved with no more help: "
+      + (f"median {st.median(to_solve):.0f} (n={len(to_solve)})" if to_solve else "n=0"))
+print("  per participant: steps | " + " | ".join(REPLY_STEP_GROUPS))
+for p in keep:
+    c = by_group[p]
+    print(f"  {p}: {sum(c.values())} | " + " | ".join(str(c[g]) for g in REPLY_STEP_GROUPS))
+print(f"  all: {n_rs} | " + " | ".join(str(sum(c[g] for c in by_group.values())) for g in REPLY_STEP_GROUPS))
 
 # ---- D1 ----
 print("\nD1 first kind of help per exercise (hint or chat)")

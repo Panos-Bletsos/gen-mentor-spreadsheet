@@ -159,3 +159,19 @@ def test_next_move_at_gives_the_index_of_the_move():
     ids = afc.check_ids(events)
     assert afc.next_move_at(events, ids, 0) == ("chat", 2)
     assert afc.next_move_at([failed(0)], afc.check_ids([failed(0)]), 0) == ("none", None)
+
+
+# ---------------------------------------------------------------- the three outcomes
+
+def test_outcomes_add_up_to_the_failed_checks():
+    # Four failed checks: a hint, a chat message, a check again, and leaving for the review.
+    events = [failed(0), ev(5000, "hint_requested", step=0), failed(20000), chat(25000),
+              failed(40000), failed(60000), ev(70000, "review_requested")]
+    c = afc.count_events(events)[0]
+    assert afc.outcomes(c) == (2, 1, 1, 0)
+    assert sum(afc.outcomes(c)) == sum(c.values()) == 4
+
+
+def test_outcomes_keep_none_apart():
+    c = afc.count_events([failed(0)])[0]
+    assert afc.outcomes(c) == (0, 0, 0, 1)

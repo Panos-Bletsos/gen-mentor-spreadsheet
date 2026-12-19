@@ -163,6 +163,12 @@ def count_events(events):
     return moves, n_all, n_auto
 
 
+def outcomes(c):
+    """(asked for help, checked again, left, none) from a Counter of next moves. Asked for help is
+    chat plus hint; the four add up to the failed checks counted."""
+    return c["chat"] + c["hint"], c["again"], c["left"], c["none"]
+
+
 def events_of(pid):
     return analyze.first_try(analyze.load(ROOT / "tester-logs" / pid))
 
@@ -247,6 +253,18 @@ def main():
               f"| {c['chat_edited']} | {c['hint']} | {c['hint_edited']} |")
     print(f"| all | {help_n} | {help_e} | {et['chat']} | {et['chat_edited']} | {et['hint']} "
           f"| {et['hint_edited']} |")
+
+    print()
+    print("The three outcomes per participant (asked for help = chat or hint; each row adds up to")
+    print("the participant's failed checks started with Check my work)")
+    print()
+    print("| who | failed checks started with Check my work | asked for help | checked again with no help "
+          "| left for the review | none |")
+    print("|---|---|---|---|---|---|")
+    for pid in sp.PIDS:
+        c = per[pid][0]
+        print(f"| {pid} | {sum(c.values())} | " + " | ".join(str(x) for x in outcomes(c)) + " |")
+    print(f"| all | {n} | " + " | ".join(str(x) for x in outcomes(total)) + " |")
 
 
 if __name__ == "__main__":
